@@ -1,9 +1,10 @@
-import type {
-  CompactionAgentContext,
-  CompactionService,
-  DshAgent,
-  HostContext,
-  TokenMeterService,
+import {
+  getService,
+  type CompactionAgentContext,
+  type CompactionService,
+  type DshAgent,
+  type HostContext,
+  type TokenMeterService,
 } from '../../shared/dsh-contracts.js';
 import type { CompactionState } from '../../shared/types.js';
 import type { OkxStateMirror } from '../okx/state-mirror.js';
@@ -58,19 +59,15 @@ export class CompactionCoordinator {
 
   private tokenMeter(agent?: DshAgent): TokenMeterService | undefined {
     return (
-      agent?.ctx?.tokenMeter ??
-      agent?.ctx?.get<TokenMeterService>('tokenMeter') ??
-      this.ctx.tokenMeter ??
-      this.ctx.get<TokenMeterService>('tokenMeter')
+      getService<TokenMeterService>(agent?.ctx, 'tokenMeter') ??
+      getService<TokenMeterService>(this.ctx, 'tokenMeter')
     );
   }
 
   private compaction(agent?: DshAgent): CompactionService | undefined {
     return (
-      agent?.ctx?.compaction ??
-      agent?.ctx?.get<CompactionService>('compaction') ??
-      this.ctx.compaction ??
-      this.ctx.get<CompactionService>('compaction')
+      getService<CompactionService>(agent?.ctx, 'compaction') ??
+      getService<CompactionService>(this.ctx, 'compaction')
     );
   }
 

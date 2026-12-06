@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { HostContext, SessionControllerService } from '../shared/dsh-contracts.js';
+import { getService, type HostContext, type SessionControllerService, type WebServerService } from '../shared/dsh-contracts.js';
 import {
   API_PREFIX,
   API_ROUTES,
@@ -45,7 +45,7 @@ export class AutopilotRemoteServer {
   constructor(private readonly deps: RemoteServerDeps) {}
 
   start(): void {
-    const webServer = this.deps.ctx.webServer ?? this.deps.ctx.get<NonNullable<HostContext['webServer']>>('webServer');
+    const webServer = getService<WebServerService>(this.deps.ctx, 'webServer');
     if (webServer) {
       this.unregisterRoute = webServer.register({
         kind: 'prefix',
@@ -264,10 +264,7 @@ export class AutopilotRemoteServer {
   }
 
   private sessionController(): SessionControllerService | undefined {
-    return (
-      this.deps.ctx.sessionController ??
-      this.deps.ctx.get<SessionControllerService>('sessionController')
-    );
+    return getService<SessionControllerService>(this.deps.ctx, 'sessionController');
   }
 
   private async listBindableSessions(): Promise<SessionListItem[]> {

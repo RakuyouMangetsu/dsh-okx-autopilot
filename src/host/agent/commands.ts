@@ -1,4 +1,4 @@
-import type { CommandResult, HostContext } from '../../shared/dsh-contracts.js';
+import { getService, type CommandResult, type CommandsService, type HostContext } from '../../shared/dsh-contracts.js';
 import type { AdaptiveHeartbeat } from '../engine/heartbeat.js';
 import type { OkxStateMirror } from '../okx/state-mirror.js';
 import type { AutopilotStore } from '../store.js';
@@ -20,7 +20,7 @@ export function registerAutopilotCommands(
   ctx: HostContext,
   deps: AutopilotCommandDeps,
 ): () => void {
-  const commands = ctx.commands ?? ctx.get<NonNullable<HostContext['commands']>>('commands');
+  const commands = getService<CommandsService>(ctx, 'commands');
   if (!commands) {
     return () => {};
   }

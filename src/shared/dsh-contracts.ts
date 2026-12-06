@@ -341,3 +341,23 @@ export interface ClientContext {
   get<T = unknown>(name: string): T | undefined;
   effect(callback: () => void | (() => void)): () => void;
 }
+
+/**
+ * Safely read a Cordis service via `ctx.get(name)` first so Cordis 4's strict
+ * uninjected-property guard never throws, with a guarded fallback for plain mocks.
+ */
+export function getService<T>(
+  ctx: { readonly get?: <S = unknown>(name: string) => S | undefined } | undefined,
+  name: string,
+): T | undefined {
+  if (!ctx) return undefined;
+  if (typeof ctx.get === 'function') {
+    const val = ctx.get<T>(name);
+    if (val !== undefined) return val;
+  }
+  try {
+    return (ctx as Record<string, unknown>)[name] as T | undefined;
+  } catch {
+    return undefined;
+  }
+}

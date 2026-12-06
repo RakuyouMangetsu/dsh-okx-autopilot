@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { DomainHandle, HostContext, KvTable } from '../shared/dsh-contracts.js';
+import { getService, type DomainHandle, type HostContext, type KvTable, type StorageDomainService } from '../shared/dsh-contracts.js';
 import {
   AutopilotConfigSchema,
   CompactionStateSchema,
@@ -62,7 +62,7 @@ export class AutopilotStore {
   private listeners = new Set<() => void>();
 
   async open(ctx: HostContext): Promise<void> {
-    const storageDomain = ctx.storageDomain ?? ctx.get<NonNullable<HostContext['storageDomain']>>('storageDomain');
+    const storageDomain = getService<StorageDomainService>(ctx, 'storageDomain');
     if (!storageDomain) {
       return;
     }

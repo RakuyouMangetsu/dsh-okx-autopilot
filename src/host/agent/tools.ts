@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ContentBlock, HostContext, ToolDefinition } from '../../shared/dsh-contracts.js';
+import { getService, type ContentBlock, type HostContext, type ToolDefinition, type ToolsService } from '../../shared/dsh-contracts.js';
 import {
   WatchCategorySchema,
   WatchConditionSchema,
@@ -75,7 +75,7 @@ export function registerMasterAutopilotTools(
   ctx: HostContext,
   deps: AutopilotToolsDeps,
 ): () => void {
-  const toolsSvc = ctx.tools ?? ctx.get<NonNullable<HostContext['tools']>>('tools');
+  const toolsSvc = getService<ToolsService>(ctx, 'tools');
   if (!toolsSvc) {
     return () => {};
   }

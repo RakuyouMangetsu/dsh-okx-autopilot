@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  AgentStatus,
-  HostContext,
-  SessionControllerService,
-  SessionId,
+import {
+  getService,
+  type AgentStatus,
+  type HostContext,
+  type SessionControllerService,
+  type SessionId,
 } from '../../shared/dsh-contracts.js';
 import type { TimelineEntry, TimelineEntryKind, WatchPriority } from '../../shared/types.js';
 import type { AutopilotStore } from '../store.js';
@@ -61,10 +62,7 @@ export class EventDispatcher {
   }
 
   private sessionController(): SessionControllerService | undefined {
-    return (
-      this.ctx.sessionController ??
-      this.ctx.get<SessionControllerService>('sessionController')
-    );
+    return getService<SessionControllerService>(this.ctx, 'sessionController');
   }
 
   /**

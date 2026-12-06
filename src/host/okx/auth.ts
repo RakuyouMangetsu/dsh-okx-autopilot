@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, resolve as resolvePath } from 'node:path';
-import type { CredentialsService, HostContext } from '../../shared/dsh-contracts.js';
+import { getService, type CredentialsService, type HostContext } from '../../shared/dsh-contracts.js';
 import {
   DEFAULT_CREDENTIALS_FILE_PATH,
   type CredentialsFileStatus,
@@ -164,7 +164,7 @@ export class OkxCredentialManager {
   }
 
   private service(): CredentialsService | undefined {
-    return this.ctx.credentials ?? this.ctx.get<CredentialsService>('credentials');
+    return getService<CredentialsService>(this.ctx, 'credentials');
   }
 
   getConfiguredFilePath(): { readonly filePath: string; readonly resolvedPath: string } {

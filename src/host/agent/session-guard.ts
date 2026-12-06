@@ -1,8 +1,12 @@
-import type {
-  AgentStatus,
-  DshAgent,
-  HostContext,
-  SessionId,
+import {
+  getService,
+  type AgentsService,
+  type AgentStatus,
+  type DshAgent,
+  type HostContext,
+  type SessionId,
+  type SystemPromptService,
+  type ToolsService,
 } from '../../shared/dsh-contracts.js';
 import type { MasterAgentStatus } from '../../shared/types.js';
 import type { MasterStatusProvider } from '../engine/dispatcher.js';
@@ -66,7 +70,7 @@ export class MasterSessionGuard implements MasterStatusProvider {
 
   start(): void {
     // Hydrate already-live agents if plugin loaded mid-session
-    const existingAgents = this.ctx.agents?.list() ?? [];
+    const existingAgents = getService<AgentsService>(this.ctx, 'agents')?.list() ?? [];
     for (const agent of existingAgents) {
       this.handleAgentCreated(agent);
     }
@@ -153,7 +157,7 @@ export class MasterSessionGuard implements MasterStatusProvider {
         parentId = mapped;
         continue;
       }
-      const parentAgent = this.ctx.agents?.get(parentId);
+      const parentAgent = getService<AgentsService>(this.ctx, 'agents')?.get(parentId);
       parentId = parentAgent?.session?.header?.parentSession;
     }
     return false;
@@ -174,7 +178,8 @@ export class MasterSessionGuard implements MasterStatusProvider {
       return;
     }
 
-    const liveAgent = this.ctx.agents?.get(sessionId);
+    const agentsSvc = getService<AgentsService>(this.ctx, 'agents');
+    const liveAgent = agentsSvc?.get(sessionId);
     if (liveAgent) {
       this.liveMasterStatus = 'idle';
       this.attachToMasterAgent(liveAgent);
@@ -183,7 +188,7 @@ export class MasterSessionGuard implements MasterStatusProvider {
     }
 
     // Enforce restrictions on any already-running subagents under the newly bound session
-    for (const agent of this.ctx.agents?.list() ?? []) {
+    for (const agent of agentsSvc?.list() ?? []) {
       if (this.isMasterDescendantSubagent(agent)) {
         this.attachToSubagent(agent);
       }
@@ -245,7 +250,7 @@ export class MasterSessionGuard implements MasterStatusProvider {
   private attachToMasterAgent(agent: DshAgent): void {
     this.cleanupScoped(agent.id);
     const disposers: Array<() => void> = [];
-    const agentPrompt = agent.ctx?.systemPrompt;
+    const agentPrompt = getService<SystemPromptService>(agent.ctx, 'systemPrompt');
     if (agentPrompt) {
       disposers.push(
         agentPrompt.section({
@@ -277,19 +282,21 @@ export class MasterSessionGuard implements MasterStatusProvider {
     this.activeSubagents.set(agent.id, parentId);
 
     const disposers: Array<() => void> = [];
-    const toolsSvc = agent.ctx?.tools ?? this.ctx.tools;
-    const allTools = toolsSvc?.definitions() ?? [];
+    const agentTools = getService<ToolsService>(agent.ctx, 'tools');
+    const rootTools = getService<ToolsService>(this.ctx, 'tools');
+    const allTools = (agentTools ?? rootTools)?.definitions() ?? [];
     const denyList = allTools
       .map((t) => t.name)
       .filter((name) => isRestrictedSubagentTool(name));
 
-    if (agent.ctx?.tools && denyList.length > 0) {
-      disposers.push(agent.ctx.tools.restrict({ deny: denyList }));
+    if (agentTools && denyList.length > 0) {
+      disposers.push(agentTools.restrict({ deny: denyList }));
     }
 
-    if (agent.ctx?.systemPrompt) {
+    const agentPrompt = getService<SystemPromptService>(agent.ctx, 'systemPrompt');
+    if (agentPrompt) {
       disposers.push(
-        agent.ctx.systemPrompt.section({
+        agentPrompt.section({
           name: 'okx-autopilot-subagent-readonly',
           order: 650,
           text: SUBAGENT_READONLY_PROMPT,
@@ -307,7 +314,7 @@ export class MasterSessionGuard implements MasterStatusProvider {
    * for runtimes that assemble prompts through the root `ctx.systemPrompt`.
    */
   private installGlobalPromptHooks(): void {
-    const promptSvc = this.ctx.systemPrompt;
+    const promptSvc = getService<SystemPromptService>(this.ctx, 'systemPrompt');
     if (!promptSvc) return;
 
     this.eventUnsubs.push(

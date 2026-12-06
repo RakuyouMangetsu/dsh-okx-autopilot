@@ -1,9 +1,10 @@
 import React from 'react';
-import type {
-  ClientContext,
-  ClientLayoutService,
-  ClientSlotsService,
-  ClientUiWorkspaceService,
+import {
+  getService,
+  type ClientContext,
+  type ClientLayoutService,
+  type ClientSlotsService,
+  type ClientUiWorkspaceService,
 } from '../shared/dsh-contracts.js';
 import { TradingDockBar } from './dock/TradingDockBar.js';
 import { AutopilotDashboard } from './panel/AutopilotDashboard.js';
@@ -21,7 +22,7 @@ import { mountAutopilotStyles } from './styles.js';
 // ============================================================================
 
 export const name = 'okx-autopilot-client';
-export const inject = ['slots'] as const;
+export const inject = ['slots', 'layout', 'uiWorkspace'] as const;
 export const PANEL_ID = 'okx-autopilot';
 
 const SidebarPanelIcon: React.FC<{ readonly size?: number; readonly active?: boolean }> = ({
@@ -65,9 +66,9 @@ const SessionRowBadge: React.FC<{ readonly sessionId?: string }> = ({ sessionId 
 };
 
 export function apply(ctx: ClientContext): void {
-  const slots = ctx.slots ?? ctx.get<ClientSlotsService>('slots');
-  const layout = ctx.layout ?? ctx.get<ClientLayoutService>('layout');
-  const uiWorkspace = ctx.uiWorkspace ?? ctx.get<ClientUiWorkspaceService>('uiWorkspace');
+  const slots = getService<ClientSlotsService>(ctx, 'slots');
+  const layout = getService<ClientLayoutService>(ctx, 'layout');
+  const uiWorkspace = getService<ClientUiWorkspaceService>(ctx, 'uiWorkspace');
 
   ctx.effect(() => {
     const unmountStyles = mountAutopilotStyles();
