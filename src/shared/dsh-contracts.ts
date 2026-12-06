@@ -313,16 +313,17 @@ export interface HostContext {
 
 // --- Client Cordis Context ---
 export interface ClientSlotRegistration {
+  readonly name: string;
   readonly id?: string;
   readonly key?: string;
   readonly order?: number;
   readonly label?: string | (() => string);
-  readonly render?: (props: any) => any;
-  readonly component?: (props: any) => any;
+  readonly inject?: (...args: any[]) => Record<string, unknown>;
 }
 
 export interface ClientSlotsService {
-  register(slotName: string, entry: ClientSlotRegistration | ((props: any) => any)): () => void;
+  register(registration: ClientSlotRegistration, component: any): () => void;
+  inject(slotName: string, callback: () => () => void): () => void;
 }
 
 export interface ClientLayoutService {

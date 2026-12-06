@@ -8,24 +8,39 @@
   "exports": {
     ".": {
       "types": "./dist/host/index.d.ts",
-      "import": "./dist/host/index.js"
+      "default": "./dist/host/index.js"
     },
     "./client": {
       "types": "./dist/client/index.d.ts",
-      "import": "./dist/client/index.js"
+      "default": "./dist/client/index.js"
     },
     "./shared": {
       "types": "./dist/shared/types.d.ts",
-      "import": "./dist/shared/types.js"
-    }
+      "default": "./dist/shared/types.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
   },
   "dsh": {
-    "client": "./dist/client/index.js"
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ],
+      "platform": "web"
+    }
   },
   "files": [
     "dist",
+    "cordis.patch.yml",
     "MASTER_SESSION_PROMPT.md",
-    "PROJECT_ARCHITECTURE.md"
+    "PROJECT_ARCHITECTURE.md",
+    "okx-readonly.credentials.example.json"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",

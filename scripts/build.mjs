@@ -26,19 +26,22 @@ await build({
   },
 });
 
-// 2. Bundle Client plugin entry (ESM for browser, externalize react & react-dom)
+// 2. Bundle Client plugin entry in DSH window.__ModuleLoader__ CJS wrapper format
 await build({
   entryPoints: [resolve(root, 'src/client/index.ts')],
   outfile: resolve(root, 'dist/client/index.js'),
   bundle: true,
-  format: 'esm',
+  format: 'cjs',
   platform: 'browser',
   target: 'es2022',
   sourcemap: true,
   jsx: 'transform',
   external: ['react', 'react-dom'],
   banner: {
-    js: '// dsh-okx-autopilot client bundle',
+    js: 'window.__ModuleLoader__.load({id:`dsh-okx-autopilot`,factory:require=>{var module={exports:{}};var exports=module.exports;',
+  },
+  footer: {
+    js: ';return module.exports;}});',
   },
 });
 

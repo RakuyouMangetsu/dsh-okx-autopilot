@@ -11,8 +11,21 @@ import {
 } from '../shared/protocol.js';
 import type { AutopilotConfig, AutopilotDashboardState, WatchRule } from '../shared/types.js';
 
+function resolveHostUrl(path: string): string {
+  if (typeof document !== 'undefined' && document.baseURI) {
+    return new URL(path, document.baseURI).href;
+  }
+  return path;
+}
+
+function getCarrierFetch(): typeof fetch {
+  const g = globalThis as unknown as { __DSH_TRANSPORT__?: { fetch?: typeof fetch } };
+  return g.__DSH_TRANSPORT__?.fetch ?? globalThis.fetch.bind(globalThis);
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const carrier = getCarrierFetch();
+  const res = await carrier(resolveHostUrl(url), {
     credentials: 'same-origin',
     ...init,
     headers: {
@@ -120,14 +133,16 @@ export const autopilotApi = {
     onSnapshot: (state: AutopilotDashboardState) => void,
     onError?: (err: string) => void,
   ): () => void {
-    if (typeof EventSource === 'undefined') {
+    const g = globalThis as unknown as { __DSH_TRANSPORT__?: { fetch?: typeof fetch } };
+    // Under Electron desktop carrier or when EventSource is unavailable, poll cleanly via carrier fetch
+    if (typeof EventSource === 'undefined' || g.__DSH_TRANSPORT__?.fetch !== undefined) {
       const timer = setInterval(() => {
         void autopilotApi.getState().then(onSnapshot).catch((e) => onError?.(String(e)));
-      }, 3000);
+      }, 2000);
       return () => clearInterval(timer);
     }
 
-    const es = new EventSource(API_ROUTES.stream, { withCredentials: true });
+    const es = new EventSource(resolveHostUrl(API_ROUTES.stream), { withCredentials: true });
     es.onmessage = (ev) => {
       try {
         const parsed = JSON.parse(ev.data) as DashboardStreamEvent;

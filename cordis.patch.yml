@@ -1,0 +1,4 @@
+# OKX Autopilot plugin bundle patch for DeepSeek Harness
+- insert:
+    - id: okx-autopilot
+      name: 'dsh-okx-autopilot'
