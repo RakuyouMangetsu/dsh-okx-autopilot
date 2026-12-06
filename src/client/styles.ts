@@ -370,6 +370,64 @@ export const AUTOPILOT_CSS = `
   line-height: 1.55;
   color: var(--dsw-alias-label-secondary, #979da6);
 }
+
+.okx-ap-session-list {
+  margin-top: 10px;
+  max-height: 270px;
+  overflow-y: auto;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: var(--dsw-alias-bg-base, #151517);
+}
+
+.okx-ap-session-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.06));
+}
+
+.okx-ap-session-row:last-child {
+  border-bottom: none;
+}
+
+.okx-ap-session-row-active {
+  background: var(--dsw-alias-interactive-bg-active, rgba(65, 118, 230, 0.12));
+}
+
+.okx-ap-session-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.okx-ap-session-title {
+  font-size: var(--okx-fs-md);
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary, #e6edf3);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.okx-ap-session-sub {
+  font-size: var(--okx-fs-xs);
+  color: var(--dsw-alias-label-secondary, #979da6);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.okx-ap-mono {
+  font-family: var(--ds-font-family-code, Consolas, monospace);
+  font-size: var(--okx-fs-xs);
+}
 `;
 
 export function mountAutopilotStyles(): () => void {
