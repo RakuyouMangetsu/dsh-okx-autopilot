@@ -32,6 +32,8 @@ export const API_ROUTES = {
   resume: `${API_PREFIX}/control/resume`,
   triggerNow: `${API_PREFIX}/control/trigger-now`,
   watches: `${API_PREFIX}/watches`,
+  watchesUpdate: `${API_PREFIX}/watches/update`,
+  watchesDelete: `${API_PREFIX}/watches/delete`,
 } as const;
 
 export interface UpdateConfigRequest {

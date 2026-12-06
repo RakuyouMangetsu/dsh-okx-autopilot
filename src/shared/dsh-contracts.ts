@@ -294,6 +294,22 @@ export interface WebServerService {
   register(route: WebRoute): () => void;
 }
 
+// --- Connection Service (DSH shared /api Fetch transport for Web & Electron) ---
+export type ConnectionFetchMethod = 'GET' | 'HEAD' | 'POST';
+
+export interface ConnectionFetchRoute {
+  readonly path: string;
+  readonly methods: readonly ConnectionFetchMethod[];
+  readonly requestBody: 'buffered' | 'streaming';
+  readonly fetch: (request: Request) => Promise<Response>;
+}
+
+export interface HostConnectionService {
+  readonly fetch: {
+    register(route: ConnectionFetchRoute): () => Promise<void>;
+  };
+}
+
 // --- Host Cordis Context ---
 export interface HostContext {
   readonly agents?: AgentsService;
@@ -306,6 +322,7 @@ export interface HostContext {
   readonly compaction?: CompactionService;
   readonly commands?: CommandsService;
   readonly webServer?: WebServerService;
+  readonly connection?: HostConnectionService;
   get<T = unknown>(name: string): T | undefined;
   on(event: string, listener: (...args: any[]) => unknown): () => void;
   effect(callback: () => void | (() => void | Promise<void>) | Promise<void | (() => void | Promise<void>)>, label?: string): () => void;

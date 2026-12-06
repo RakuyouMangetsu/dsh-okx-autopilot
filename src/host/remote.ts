@@ -1,7 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { getService, type HostContext, type SessionControllerService, type WebServerService } from '../shared/dsh-contracts.js';
 import {
-  API_PREFIX,
+  getService,
+  type ConnectionFetchMethod,
+  type HostConnectionService,
+  type HostContext,
+  type SessionControllerService,
+} from '../shared/dsh-contracts.js';
+import {
   API_ROUTES,
   type CreateWatchRequest,
   type SessionListItem,
@@ -17,7 +22,9 @@ import type { OkxRestSynchronizer } from './okx/rest-sync.js';
 import type { AutopilotStore } from './store.js';
 
 // ============================================================================
-// Host HTTP/SSE API Surface for Client Cockpit Dashboard
+// Host Shared Connection Fetch API Surface for Client Cockpit Dashboard
+// Registers exact routes on DSH `ctx.connection.fetch` (works seamlessly in
+// both Electron desktop carrier and Web browser).
 // Read-only market observation + scheduling/watch management only.
 // Deliberately provides NO manual close/cancel/order endpoints.
 // ============================================================================
@@ -36,40 +43,73 @@ export interface RemoteServerDeps {
   readonly onPauseChanged: (paused: boolean) => Promise<void>;
 }
 
+interface FetchSseSubscriber {
+  readonly send: (frame: string) => void;
+  readonly close: () => void;
+}
+
+const ROUTE_TABLE: ReadonlyArray<{ readonly path: string; readonly methods: readonly ConnectionFetchMethod[] }> = [
+  { path: API_ROUTES.state, methods: ['GET'] },
+  { path: API_ROUTES.stream, methods: ['GET'] },
+  { path: API_ROUTES.sessions, methods: ['GET'] },
+  { path: API_ROUTES.bindSession, methods: ['POST'] },
+  { path: API_ROUTES.createSession, methods: ['POST'] },
+  { path: API_ROUTES.config, methods: ['POST'] },
+  { path: API_ROUTES.credentialsReload, methods: ['POST'] },
+  { path: API_ROUTES.credentialsInitTemplate, methods: ['POST'] },
+  { path: API_ROUTES.credentialsTest, methods: ['POST'] },
+  { path: API_ROUTES.pause, methods: ['POST'] },
+  { path: API_ROUTES.resume, methods: ['POST'] },
+  { path: API_ROUTES.triggerNow, methods: ['POST'] },
+  { path: API_ROUTES.watches, methods: ['GET', 'POST'] },
+  { path: API_ROUTES.watchesUpdate, methods: ['POST'] },
+  { path: API_ROUTES.watchesDelete, methods: ['POST'] },
+];
+
 export class AutopilotRemoteServer {
-  private sseClients = new Set<ServerResponse>();
+  private sseSubscribers = new Set<FetchSseSubscriber>();
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
   private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
-  private unregisterRoute: (() => void) | null = null;
+  private routeDisposers: Array<() => Promise<void> | void> = [];
 
   constructor(private readonly deps: RemoteServerDeps) {}
 
   start(): void {
-    const webServer = getService<WebServerService>(this.deps.ctx, 'webServer');
-    if (webServer) {
-      this.unregisterRoute = webServer.register({
-        kind: 'prefix',
-        path: API_PREFIX,
-        handler: (req, res) => this.handleRequest(req, res),
-      });
+    const conn = getService<HostConnectionService>(this.deps.ctx, 'connection');
+    if (conn?.fetch) {
+      for (const spec of ROUTE_TABLE) {
+        this.routeDisposers.push(
+          conn.fetch.register({
+            path: spec.path,
+            methods: spec.methods,
+            requestBody: 'buffered',
+            fetch: (request) => this.handleFetch(request),
+          }),
+        );
+      }
     }
 
     this.keepaliveTimer = setInterval(() => {
-      for (const res of this.sseClients) {
+      for (const sub of Array.from(this.sseSubscribers)) {
         try {
-          res.write(': keepalive\n\n');
+          sub.send(': keepalive\n\n');
         } catch {
-          this.sseClients.delete(res);
+          this.sseSubscribers.delete(sub);
         }
       }
     }, 15_000);
   }
 
   stop(): void {
-    if (this.unregisterRoute) {
-      this.unregisterRoute();
-      this.unregisterRoute = null;
+    for (const dispose of this.routeDisposers) {
+      try {
+        void dispose();
+      } catch {
+        // Ignore teardown errors
+      }
     }
+    this.routeDisposers = [];
+
     if (this.broadcastTimer) {
       clearTimeout(this.broadcastTimer);
       this.broadcastTimer = null;
@@ -78,18 +118,18 @@ export class AutopilotRemoteServer {
       clearInterval(this.keepaliveTimer);
       this.keepaliveTimer = null;
     }
-    for (const res of this.sseClients) {
+    for (const sub of Array.from(this.sseSubscribers)) {
       try {
-        res.end();
+        sub.close();
       } catch {
         // Ignore close errors
       }
     }
-    this.sseClients.clear();
+    this.sseSubscribers.clear();
   }
 
   scheduleBroadcast(): void {
-    if (this.sseClients.size === 0 || this.broadcastTimer) return;
+    if (this.sseSubscribers.size === 0 || this.broadcastTimer) return;
     this.broadcastTimer = setTimeout(() => {
       this.broadcastTimer = null;
       void this.broadcastNow();
@@ -97,79 +137,110 @@ export class AutopilotRemoteServer {
   }
 
   async broadcastNow(): Promise<void> {
-    if (this.sseClients.size === 0) return;
+    if (this.sseSubscribers.size === 0) return;
     const state = await this.deps.getDashboardState();
     const frame = `data: ${JSON.stringify({ type: 'snapshot', data: state })}\n\n`;
-    for (const res of Array.from(this.sseClients)) {
+    for (const sub of Array.from(this.sseSubscribers)) {
       try {
-        res.write(frame);
+        sub.send(frame);
       } catch {
-        this.sseClients.delete(res);
+        this.sseSubscribers.delete(sub);
       }
     }
   }
 
-  async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const method = (req.method ?? 'GET').toUpperCase();
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+  /**
+   * Standard Web Fetch handler registered on DSH `ctx.connection.fetch`.
+   */
+  async handleFetch(request: Request): Promise<Response> {
+    const method = request.method.toUpperCase();
+    const url = new URL(request.url, 'http://127.0.0.1');
     const path = url.pathname.replace(/\/+$/, '');
 
     try {
       // --- SSE live stream ---
       if (method === 'GET' && path === API_ROUTES.stream) {
-        res.writeHead(200, {
-          'Content-Type': 'text/event-stream; charset=utf-8',
-          'Cache-Control': 'no-cache, no-transform',
-          Connection: 'keep-alive',
-        });
-        this.sseClients.add(res);
-        req.on('close', () => {
-          this.sseClients.delete(res);
-        });
         const initial = await this.deps.getDashboardState();
-        res.write(`data: ${JSON.stringify({ type: 'snapshot', data: initial })}\n\n`);
-        return;
+        const encoder = new TextEncoder();
+        let subscriber: FetchSseSubscriber | null = null;
+
+        const stream = new ReadableStream<Uint8Array>({
+          start: (controller) => {
+            subscriber = {
+              send: (frame) => controller.enqueue(encoder.encode(frame)),
+              close: () => {
+                try {
+                  controller.close();
+                } catch {
+                  // Already closed
+                }
+              },
+            };
+            this.sseSubscribers.add(subscriber);
+            subscriber.send(`data: ${JSON.stringify({ type: 'snapshot', data: initial })}\n\n`);
+
+            request.signal.addEventListener(
+              'abort',
+              () => {
+                if (subscriber) {
+                  this.sseSubscribers.delete(subscriber);
+                  subscriber.close();
+                }
+              },
+              { once: true },
+            );
+          },
+          cancel: () => {
+            if (subscriber) {
+              this.sseSubscribers.delete(subscriber);
+            }
+          },
+        });
+
+        return new Response(stream, {
+          status: 200,
+          headers: {
+            'content-type': 'text/event-stream; charset=utf-8',
+            'cache-control': 'no-cache, no-transform',
+          },
+        });
       }
 
       // --- Snapshot ---
       if (method === 'GET' && path === API_ROUTES.state) {
         const state = await this.deps.getDashboardState();
-        sendJson(res, 200, { ok: true, data: state });
-        return;
+        return jsonResponse(200, { ok: true, data: state });
       }
 
-      // --- Session list & binding ---
+      // --- Sessions ---
       if (method === 'GET' && path === API_ROUTES.sessions) {
         const items = await this.listBindableSessions();
-        sendJson(res, 200, { ok: true, data: items });
-        return;
+        return jsonResponse(200, { ok: true, data: items });
       }
 
       if (method === 'POST' && path === API_ROUTES.bindSession) {
-        const body = (await readJsonBody(req)) as { sessionId?: string | null };
-        const sessionId = typeof body.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim() : null;
+        const body = (await parseJsonBody(request)) as { sessionId?: string | null };
+        const sessionId =
+          typeof body.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim() : null;
         await this.deps.guard.bindMasterSession(sessionId);
         this.deps.heartbeat.reschedule();
-        sendJson(res, 200, { ok: true, data: { masterSessionId: sessionId } });
-        return;
+        return jsonResponse(200, { ok: true, data: { masterSessionId: sessionId } });
       }
 
       if (method === 'POST' && path === API_ROUTES.createSession) {
         const sc = this.sessionController();
         if (!sc) {
-          sendJson(res, 503, { ok: false, error: 'sessionController unavailable' });
-          return;
+          return jsonResponse(503, { ok: false, error: 'sessionController unavailable' });
         }
         const created = await sc.create({});
         await this.deps.guard.bindMasterSession(created.sessionId);
         this.deps.heartbeat.reschedule();
-        sendJson(res, 200, { ok: true, data: { masterSessionId: created.sessionId } });
-        return;
+        return jsonResponse(200, { ok: true, data: { masterSessionId: created.sessionId } });
       }
 
-      // --- Config ---
-      if (method === 'PATCH' && path === API_ROUTES.config) {
-        const patch = (await readJsonBody(req)) as UpdateConfigRequest;
+      // --- Config (supports POST and PATCH for test compat) ---
+      if ((method === 'POST' || method === 'PATCH') && path === API_ROUTES.config) {
+        const patch = (await parseJsonBody(request)) as UpdateConfigRequest;
         const updated = await this.deps.store.updateConfig({
           ...patch,
           ...(patch.currentIntervalSec !== undefined
@@ -177,90 +248,136 @@ export class AutopilotRemoteServer {
             : {}),
         });
         await this.deps.onConfigUpdated();
-        sendJson(res, 200, { ok: true, data: updated });
-        return;
+        return jsonResponse(200, { ok: true, data: updated });
       }
 
       // --- Independent read-only OKX token file controls ---
       if (method === 'POST' && path === API_ROUTES.credentialsReload) {
         await this.deps.onCredentialsUpdated();
         const desc = await this.deps.credentials.describe();
-        sendJson(res, 200, { ok: true, data: desc });
-        return;
+        return jsonResponse(200, { ok: true, data: desc });
       }
 
       if (method === 'POST' && path === API_ROUTES.credentialsInitTemplate) {
         const initRes = this.deps.credentials.initTemplateFile();
         const desc = await this.deps.credentials.describe();
-        sendJson(res, 200, { ok: true, data: { ...initRes, credentials: desc } });
-        return;
+        return jsonResponse(200, { ok: true, data: { ...initRes, credentials: desc } });
       }
 
       if (method === 'POST' && path === API_ROUTES.credentialsTest) {
         const env = this.deps.store.getConfig().environment;
         const result = await this.deps.restSync.testConnection(env);
-        sendJson(res, 200, { ok: true, data: result });
-        return;
+        return jsonResponse(200, { ok: true, data: result });
       }
 
       // --- Scheduler controls ---
       if (method === 'POST' && path === API_ROUTES.pause) {
         await this.deps.onPauseChanged(true);
-        sendJson(res, 200, { ok: true, data: { paused: true } });
-        return;
+        return jsonResponse(200, { ok: true, data: { paused: true } });
       }
 
       if (method === 'POST' && path === API_ROUTES.resume) {
         await this.deps.onPauseChanged(false);
-        sendJson(res, 200, { ok: true, data: { paused: false } });
-        return;
+        return jsonResponse(200, { ok: true, data: { paused: false } });
       }
 
       if (method === 'POST' && path === API_ROUTES.triggerNow) {
         const outcome = await this.deps.heartbeat.triggerNow();
-        sendJson(res, 200, { ok: true, data: outcome });
-        return;
+        return jsonResponse(200, { ok: true, data: outcome });
       }
 
       // --- Watch CRUD ---
       if (method === 'GET' && path === API_ROUTES.watches) {
-        sendJson(res, 200, { ok: true, data: this.deps.watcher.listWatches() });
-        return;
+        return jsonResponse(200, { ok: true, data: this.deps.watcher.listWatches() });
       }
 
       if (method === 'POST' && path === API_ROUTES.watches) {
-        const body = (await readJsonBody(req)) as CreateWatchRequest;
+        const body = (await parseJsonBody(request)) as CreateWatchRequest;
         const created = await this.deps.watcher.addWatch(body, 'human');
-        sendJson(res, 201, { ok: true, data: created });
-        return;
+        return jsonResponse(201, { ok: true, data: created });
       }
 
+      if (method === 'POST' && path === API_ROUTES.watchesUpdate) {
+        const body = (await parseJsonBody(request)) as { watchId?: string; patch?: UpdateWatchRequest };
+        if (!body.watchId || !body.patch) {
+          return jsonResponse(400, { ok: false, error: 'watchId and patch are required' });
+        }
+        const updated = await this.deps.watcher.updateWatch(body.watchId, body.patch);
+        if (!updated) {
+          return jsonResponse(404, { ok: false, error: `Watch ${body.watchId} not found` });
+        }
+        return jsonResponse(200, { ok: true, data: updated });
+      }
+
+      if (method === 'POST' && path === API_ROUTES.watchesDelete) {
+        const body = (await parseJsonBody(request)) as { watchId?: string };
+        if (!body.watchId) {
+          return jsonResponse(400, { ok: false, error: 'watchId is required' });
+        }
+        const deleted = await this.deps.watcher.removeWatch(body.watchId);
+        return jsonResponse(
+          deleted ? 200 : 404,
+          deleted ? { ok: true, data: { deleted: true } } : { ok: false, error: 'Not found' },
+        );
+      }
+
+      // Legacy path-param support for direct unit tests
       if (path.startsWith(`${API_ROUTES.watches}/`)) {
         const watchId = decodeURIComponent(path.slice(API_ROUTES.watches.length + 1));
         if (method === 'PATCH') {
-          const patch = (await readJsonBody(req)) as UpdateWatchRequest;
+          const patch = (await parseJsonBody(request)) as UpdateWatchRequest;
           const updated = await this.deps.watcher.updateWatch(watchId, patch);
-          if (!updated) {
-            sendJson(res, 404, { ok: false, error: `Watch ${watchId} not found` });
-            return;
-          }
-          sendJson(res, 200, { ok: true, data: updated });
-          return;
+          return updated
+            ? jsonResponse(200, { ok: true, data: updated })
+            : jsonResponse(404, { ok: false, error: `Watch ${watchId} not found` });
         }
         if (method === 'DELETE') {
           const deleted = await this.deps.watcher.removeWatch(watchId);
-          sendJson(res, deleted ? 200 : 404, deleted ? { ok: true, data: { deleted: true } } : { ok: false, error: 'Not found' });
-          return;
+          return jsonResponse(
+            deleted ? 200 : 404,
+            deleted ? { ok: true, data: { deleted: true } } : { ok: false, error: 'Not found' },
+          );
         }
       }
 
-      sendJson(res, 404, { ok: false, error: `Unknown autopilot route: ${method} ${path}` });
+      return jsonResponse(404, { ok: false, error: `Unknown autopilot route: ${method} ${path}` });
     } catch (err) {
-      sendJson(res, 400, {
+      return jsonResponse(400, {
         ok: false,
         error: err instanceof Error ? err.message : String(err),
       });
     }
+  }
+
+  /**
+   * Node IncomingMessage/ServerResponse adapter delegating to `handleFetch`
+   * (retained for direct HTTP test harnesses).
+   */
+  async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const method = (req.method ?? 'GET').toUpperCase();
+    const url = `http://127.0.0.1${req.url ?? '/'}`;
+    let bodyText: string | undefined;
+    if (method !== 'GET' && method !== 'HEAD') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) {
+        chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+      }
+      bodyText = Buffer.concat(chunks).toString('utf8');
+    }
+
+    const request = new Request(url, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      ...(bodyText !== undefined ? { body: bodyText } : {}),
+    });
+
+    const response = await this.handleFetch(request);
+    const headersObj: Record<string, string> = {};
+    response.headers.forEach((v, k) => {
+      headersObj[k] = v;
+    });
+    res.writeHead(response.status, headersObj);
+    res.end(await response.text());
   }
 
   private sessionController(): SessionControllerService | undefined {
@@ -284,21 +401,18 @@ export class AutopilotRemoteServer {
   }
 }
 
-function sendJson(res: ServerResponse, status: number, payload: unknown): void {
-  const body = JSON.stringify(payload);
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
+function jsonResponse(status: number, payload: unknown): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    },
   });
-  res.end(body);
 }
 
-async function readJsonBody(req: IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
-  }
-  const raw = Buffer.concat(chunks).toString('utf8').trim();
+async function parseJsonBody(request: Request): Promise<unknown> {
+  const raw = (await request.text()).trim();
   if (!raw) return {};
   return JSON.parse(raw);
 }

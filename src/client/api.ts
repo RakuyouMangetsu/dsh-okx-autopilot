@@ -12,8 +12,9 @@ import {
 import type { AutopilotConfig, AutopilotDashboardState, WatchRule } from '../shared/types.js';
 
 function resolveHostUrl(path: string): string {
+  const relative = path.replace(/^\/+/, '');
   if (typeof document !== 'undefined' && document.baseURI) {
-    return new URL(path, document.baseURI).href;
+    return new URL(relative, document.baseURI).href;
   }
   return path;
 }
@@ -33,7 +34,13 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
       ...(init?.headers ?? {}),
     },
   });
-  const json = (await res.json()) as ApiOkResponse<T> | ApiErrorResponse;
+  const text = await res.text();
+  let json: ApiOkResponse<T> | ApiErrorResponse;
+  try {
+    json = JSON.parse(text) as ApiOkResponse<T> | ApiErrorResponse;
+  } catch {
+    throw new Error(`HTTP ${res.status}: ${text.slice(0, 120) || 'empty response'}`);
+  }
   if (!res.ok || !json.ok) {
     const errMsg = !json.ok ? json.error : `HTTP ${res.status}`;
     throw new Error(errMsg);
@@ -66,7 +73,7 @@ export const autopilotApi = {
 
   updateConfig(patch: UpdateConfigRequest): Promise<AutopilotConfig> {
     return requestJson<AutopilotConfig>(API_ROUTES.config, {
-      method: 'PATCH',
+      method: 'POST',
       body: JSON.stringify(patch),
     });
   },
@@ -117,15 +124,16 @@ export const autopilotApi = {
   },
 
   updateWatch(watchId: string, patch: UpdateWatchRequest): Promise<WatchRule> {
-    return requestJson<WatchRule>(`${API_ROUTES.watches}/${encodeURIComponent(watchId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
+    return requestJson<WatchRule>(API_ROUTES.watchesUpdate, {
+      method: 'POST',
+      body: JSON.stringify({ watchId, patch }),
     });
   },
 
   deleteWatch(watchId: string): Promise<{ deleted: boolean }> {
-    return requestJson(`${API_ROUTES.watches}/${encodeURIComponent(watchId)}`, {
-      method: 'DELETE',
+    return requestJson(API_ROUTES.watchesDelete, {
+      method: 'POST',
+      body: JSON.stringify({ watchId }),
     });
   },
 
