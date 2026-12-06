@@ -9,7 +9,7 @@
 
 ## 1. 项目定位与设计原则
 
-本项目旨在构建一个适用于 **DeepSeek Harness** 的全天候自主金融交易驱动插件，通过「**零 Token 后台哨兵 + 自适应定时心跳 + 精确挂单提示词体系 + 上下文安全压缩协商 + 可视化监控面板**」解决 LLM Agent 在实盘交易中的核心痛点：无法高频盯盘、休眠期间面临插针/异动风险、长周期运行上下文膨胀失忆。
+本项目旨在构建一个适用于 **DeepSeek Harness** 的全天候自主金融交易驱动插件，通过「**零 Token 后台事件触发 + 自适应定时心跳 + 精确挂单提示词体系 + 上下文安全压缩协商 + 可视化监控面板**」解决 LLM Agent 在实盘交易中的核心痛点：无法高频盯盘、休眠期间面临插针/异动风险、长周期运行上下文膨胀失忆。
 
 ### 核心边界铁律
 
@@ -22,7 +22,7 @@
 3. **主 Agent 危险操作纯提示词引导**：
    * 对主 Agent 不施加代码级交易硬拦截，完全通过高信噪比的系统提示词（详见 `MASTER_SESSION_PROMPT.md`）与实时状态快照引导其优先采用精确挂单、交易所端止盈止损与严格仓位核算。
 4. **面板纯只读监控 + 调度控制**：
-   * 完整可视化面板聚焦于实盘状态透视、哨兵管理、心跳与压缩调度、事件时间线与配置管理；**不提供「紧急一键全平/撤单」按钮**（人工应急交易直接在 OKX Web/App 操作）。
+   * 完整可视化面板聚焦于实盘状态透视、事件触发管理、心跳与压缩调度、事件时间线与配置管理；**不提供「紧急一键全平/撤单」按钮**（人工应急交易直接在 OKX Web/App 操作）。
 
 ---
 
@@ -39,7 +39,7 @@
 │                     DSH Host 插件 (dsh-okx-autopilot)                       │
 │                                                                            │
 │  ┌─────────────────────┐   ┌─────────────────────┐   ┌──────────────────┐  │
-│  │ 1. 实时状态镜像层     │   │ 2. 条件哨兵引擎       │   │ 3. 自适应心跳     │  │
+│  │ 1. 实时状态镜像层     │   │ 2. 条件事件触发引擎       │   │ 3. 自适应心跳     │  │
 │  │  - 账户权益/保证金率  │──▶│  - 价格/涨跌幅/波幅   │   │  - 默认间隔       │  │
 │  │  - 实时持仓/强平距离  │   │  - 挂单/算法单状态   │   │  - [min,max]钳制  │  │
 │  │  - 挂单与TP/SL覆盖率  │   │  - 持仓盈亏/强平红线  │   │  - Agent自调工具  │  │
@@ -76,10 +76,10 @@
 | 层级 | DSH 原生能力 | 在本插件中的用途 |
 | :--- | :--- | :--- |
 | **Host 凭证** | 独立只读令牌文件（可选 fallback `ctx.credentials`/env） | 热读取用户自行编辑的 `~/.okx-autopilot/okx-readonly.credentials.json`（含 `apiKey` / `secretKey` / `passphrase`），支持一键生成空白模板与热重载 |
-| **Host 持久化** | `ctx.storageDomain` | 持久化主 Session 绑定、心跳配置与当前间隔、哨兵规则、压缩计划、事件时间线 |
+| **Host 持久化** | `ctx.storageDomain` | 持久化主 Session 绑定、心跳配置与当前间隔、事件触发规则、压缩计划、事件时间线 |
 | **Host 会话与投递** | `ctx.agents` / `ctx.sessionController` | 监听 `agent/status` 判断 `idle`/`running`；通过 `sessionController.prompt({ mode: 'steer' \| 'queue' })` 唤醒冷/空闲主 Agent 或异步插入消息 |
 | **Host 权限隔离** | `agent/created` + `ctx.tools.restrict` | 识别主交易 Session 派生的子 Agent（`session.header.origin === 'subagent'`），屏蔽其全部 OKX 写工具与插件调度写工具 |
-| **Host 提示词** | `ctx.systemPrompt.section` / `.context` | 仅向主交易 Session 树注入静态交易宪章，并在每次推理前动态注入极简实时哨兵与账户状态卡 |
+| **Host 提示词** | `ctx.systemPrompt.section` / `.context` | 仅向主交易 Session 树注入静态交易宪章，并在每次推理前动态注入极简实时事件触发与账户状态卡 |
 | **Host 上下文压缩** | `ctx.tokenMeter` + `ctx.compaction` | 通过 `contextPressure(session)` 监控水位，协商并完成 TP/SL 核查后在 `idle` 态调用 `compactNow()` |
 | **Host 生命周期** | `workspace/session-archived` / `session-stop` | 主 Session 归档或停止时自动暂停后台心跳与事件唤醒 |
 | **Host 命令** | `ctx.commands.register` | 提供 `/autopilot status\|pause\|resume\|now` 快捷命令 |
@@ -111,7 +111,7 @@
 * **结构化巡检提示词**：
   * 唤醒时携带当前 UTC/UTC+8 时间、距上次巡检耗时、当前心跳配置与自调范围、实时账户与裸仓告警摘要，触发主 Agent 执行标准化巡检 SOP。
 
-### 4.3 事务与条件哨兵 + 智能异步投递
+### 4.3 事务与条件事件触发 + 智能异步投递
 * **支持的 5 类条件规则**：
   1. **行情价格类**：`price_gte`、`price_lte`、`price_breakout_range`、`pct_change_window`（基于 `last` 或 `mark` 价）。
   2. **挂单委托类**：`order_status`（监听指定 `ordId`/`algoId` 或指定 `instId` 任意委托的 `filled` / `partially_filled` / `triggered` / `canceled`）。
@@ -164,7 +164,7 @@
 
 ## 6. 完整 Client 可视化面板设计
 
-> 原则：**纯只读实盘监控 + 哨兵与调度控制**，不提供手工一键平仓/撤单按钮。
+> 原则：**纯只读实盘监控 + 事件触发与调度控制**，不提供手工一键平仓/撤单按钮。
 
 ### 6.1 独立全屏交易驾驶舱（`sidebar.panellist` + `main`）
 * **顶部全局状态与调度栏**：
@@ -174,13 +174,13 @@
   * 上下文水位条（当前 Token 占用率、协商阈值刻度、延迟压缩倒计时标识）。
 * **4 个主标签页**：
   1. **实盘监控（只读）**：账户净值/保证金率/总盈亏卡；持仓台账（含强平距离警示条与 **TP/SL 保护覆盖徽章**，裸仓标红提示）；活跃挂单台账（普通限价单 + 止盈止损/OCO/计划委托算法单）。
-  2. **哨兵与提醒**：按类别筛选活跃/历史规则，标注 `Agent`/`人工` 来源、`Steer`/`Queue` 级别与策略备注；支持人类手动新增、编辑、启停、删除规则。
+  2. **事件触发与提醒**：按类别筛选活跃/历史规则，标注 `Agent`/`人工` 来源、`Steer`/`Queue` 级别与策略备注；支持人类手动新增、编辑、启停、删除规则。
   3. **事件与调度时间线**：按时间倒序记录心跳唤醒、条件命中与聚合详情、投递模式（`Wakeup` / `Steer` / `Queue` / `Skipped`）、心跳调频轨迹、上下文压缩协商与执行记录。
   4. **配置与提示词工作台**：OKX 只读 Key 安全配置（`ctx.credentials`）与连通测试；主 Session 绑定/创建/解绑；心跳区间与聚合窗配置；上下文压缩阈值配置；内置提示词只读预览 + 用户自定义策略规则编辑器。
 
 ### 6.2 主交易 Session 伴随状态条（`conversation.input.dock`）
 仅在主交易 Session 对话页显示于输入框上方：
-`🟢 WS正常 | 下次巡检 04:12 (5m) | 持仓 2 (2/2 有止损) | 哨兵 4 | 上下文 48% | [驾驶舱] [立即巡检] [暂停]`
+`🟢 WS正常 | 下次巡检 04:12 (5m) | 持仓 2 (2/2 有止损) | 事件触发 4 | 上下文 48% | [驾驶舱] [立即巡检] [暂停]`
 
 ### 6.3 会话列表角标与斜杠命令
 * `sidebar.session.row.trailing`：主交易 Session 行末显示专属监控状态图标。
@@ -198,7 +198,7 @@ NekoQuantitativeTrading/
 ├── tsconfig.json
 └── src/
     ├── shared/
-    │   ├── types.ts              # 配置、哨兵规则、实盘镜像、事件流、压缩状态模型
+    │   ├── types.ts              # 配置、事件触发规则、实盘镜像、事件流、压缩状态模型
     │   └── protocol.ts           # @Remote RPC 与 stream 数据帧契约
     ├── host/
     │   ├── index.ts              # Cordis 插件入口、依赖注入与生命周期管理
@@ -210,13 +210,13 @@ NekoQuantitativeTrading/
     │   │   └── state-mirror.ts   # 账户/持仓/挂单/算法单内存镜像与 TP/SL 覆盖率计算
     │   ├── engine/
     │   │   ├── heartbeat.ts      # 自适应定时巡检调度器（范围钳制 + 防堆叠）
-    │   │   ├── watcher.ts        # 5 类条件哨兵引擎（单次/冷却/过期）
+    │   │   ├── watcher.ts        # 5 类条件事件触发引擎（单次/冷却/过期）
     │   │   ├── dispatcher.ts     # 事件聚合防风暴 + idle唤醒 / running(steer|queue)
     │   │   └── compaction.ts     # tokenMeter 水位监控 + 协商状态机 + 压缩前 TP/SL 核验
     │   ├── agent/
     │   │   ├── session-guard.ts  # 全局单主 Session 绑定 + 子 Agent 写工具物理屏蔽
-    │   │   ├── prompts.ts        # 静态提示词加载 + 动态实时哨兵状态块组装
-    │   │   ├── tools.ts          # 注册给主 Agent 的心跳/哨兵/压缩工具集
+    │   │   ├── prompts.ts        # 静态提示词加载 + 动态实时事件触发状态块组装
+    │   │   ├── tools.ts          # 注册给主 Agent 的心跳/事件触发/压缩工具集
     │   │   └── commands.ts       # /autopilot 斜杠命令
     │   └── remote.ts             # 暴露给 Client 的 @Remote RPC 与实时 stream
     └── client/
@@ -227,7 +227,7 @@ NekoQuantitativeTrading/
         └── panel/
             ├── AutopilotDashboard.tsx    # 全屏驾驶舱主框架与顶部控制条
             ├── LivePortfolioTab.tsx      # 实盘只读监控（权益/持仓/止损徽章/挂单）
-            ├── WatchersTab.tsx           # 哨兵规则列表与人工管理
+            ├── WatchersTab.tsx           # 事件触发规则列表与人工管理
             ├── TimelineTab.tsx           # 唤醒/Steer/Queue/调频/压缩时间线
             └── SettingsPromptTab.tsx     # 只读 Key/主Session/心跳与压缩/提示词配置
 ```
@@ -237,6 +237,6 @@ NekoQuantitativeTrading/
 ## 8. 建议实施路线图（供后续编码分阶段推进）
 
 1. **Phase 1 — 骨架与只读实盘镜像**：搭建 DSH 插件工程、接入 `ctx.credentials` 与 `ctx.storageDomain`，打通 OKX 只读 Public/Private/Business WS + REST 冷启动 Diff，验证实时持仓/挂单与 TP/SL 覆盖率镜像。
-2. **Phase 2 — 主 Session 调度、哨兵与压缩闭环**：实现全局单主 Session 绑定、子 Agent 写工具屏蔽、自适应心跳、5 类条件哨兵、聚合防风暴投递（`Wakeup`/`Steer`/`Queue`）以及上下文压缩协商与 `compactNow` 状态机。
+2. **Phase 2 — 主 Session 调度、事件触发与压缩闭环**：实现全局单主 Session 绑定、子 Agent 写工具屏蔽、自适应心跳、5 类条件事件触发、聚合防风暴投递（`Wakeup`/`Steer`/`Queue`）以及上下文压缩协商与 `compactNow` 状态机。
 3. **Phase 3 — 提示词与主 Agent 工具联调**：注入 `MASTER_SESSION_PROMPT.md` 与动态上下文卡，注册主 Agent 专属工具与 `/autopilot` 命令，在 OKX 模拟盘完成端到端全链路演练。
 4. **Phase 4 — 完整 Client 驾驶舱与伴随状态条**：实现 `@Remote` 实时流推送、独立全屏驾驶舱 4 大 Tab、`conversation.input.dock` 伴随状态条及会话列表角标。

@@ -1,6 +1,6 @@
 {
   "name": "dsh-okx-autopilot",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "author": "RakuyouMangetsu",
   "contributors": [
     "RakuyouMangetsu",
@@ -11,7 +11,7 @@
     "url": "git+https://github.com/RakuyouMangetsu/dsh-okx-autopilot.git"
   },
   "license": "MIT",
-  "description": "DeepSeek Harness 自主 OKX 金融交易驱动插件：只读 WebSocket 实时哨兵、自适应定时唤醒、精确挂单提示词体系、子 Agent 写工具物理隔离、上下文安全压缩协商与全屏控制面板。",
+  "description": "DeepSeek Harness 自主 OKX 金融交易驱动插件：只读 WebSocket 实时事件触发、自适应定时唤醒、精确挂单提示词体系、子 Agent 写工具物理隔离、上下文安全压缩协商与全屏控制面板。",
   "keywords": [
     "deepseek-harness",
     "dsh-plugin",

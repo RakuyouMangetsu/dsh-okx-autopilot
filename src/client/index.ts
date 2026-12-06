@@ -52,7 +52,7 @@ const SessionRowBadge: React.FC<{ readonly sessionId?: string }> = ({ sessionId 
     return null;
   }
   return React.createElement('span', {
-    title: state.config.paused ? 'OKX 主交易会话（已暂停）' : 'OKX 主交易会话（哨兵运行中）',
+    title: state.config.paused ? 'OKX 主交易会话（已暂停）' : 'OKX 主交易会话（事件触发运行中）',
     style: {
       display: 'inline-block',
       width: 8,

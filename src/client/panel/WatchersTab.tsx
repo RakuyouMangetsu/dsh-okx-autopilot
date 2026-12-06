@@ -141,7 +141,7 @@ export const WatchersTab: React.FC<WatchersTabProps> = ({ watches, onRefresh }) 
     <>
       {/* Human Quick-Add Watch Form */}
       <form className="okx-ap-card" onSubmit={handleCreate}>
-        <h4 className="okx-ap-section-title">新增哨兵提醒条件（人工创建）</h4>
+        <h4 className="okx-ap-section-title">新增事件触发条件（人工创建）</h4>
         <div className="okx-ap-form-row">
           <div className="okx-ap-field">
             <label>条件类型</label>
@@ -236,7 +236,7 @@ export const WatchersTab: React.FC<WatchersTabProps> = ({ watches, onRefresh }) 
             />
           </div>
           <button type="submit" className="okx-ap-btn okx-ap-btn-primary" disabled={saving}>
-            {saving ? '创建中...' : '+ 添加哨兵'}
+            {saving ? '创建中...' : '+ 添加事件触发'}
           </button>
         </div>
 
@@ -250,7 +250,7 @@ export const WatchersTab: React.FC<WatchersTabProps> = ({ watches, onRefresh }) 
       {/* Active & Historical Watch Table */}
       <div className="okx-ap-card">
         <div className="okx-ap-section-title">
-          <span>哨兵规则列表 ({visible.length})</span>
+          <span>事件触发规则列表 ({visible.length})</span>
           <div className="okx-ap-controls">
             {(['all', 'price', 'order', 'position', 'account', 'schedule'] as const).map((cat) => (
               <button
@@ -266,7 +266,7 @@ export const WatchersTab: React.FC<WatchersTabProps> = ({ watches, onRefresh }) 
         </div>
 
         {visible.length === 0 ? (
-          <div className="okx-ap-muted">暂无哨兵规则。主 Agent 可通过 autopilot_watch_add 自动创建，或由你在上方添加。</div>
+          <div className="okx-ap-muted">暂无事件触发规则。主 Agent 可通过 autopilot_watch_add 自动创建，或由你在上方添加。</div>
         ) : (
           <div className="okx-ap-table-wrap">
             <table className="okx-ap-table">

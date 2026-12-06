@@ -240,7 +240,7 @@ export const SettingsPromptTab: React.FC<SettingsPromptTabProps> = ({ state, onR
           </span>
         </h4>
         <p className="okx-ap-muted" style={{ marginTop: 0 }}>
-          定时唤醒、哨兵投递、精确挂单提示词仅作用于这一个主 Session；其派生的子 Agent 自动屏蔽全部 OKX 写操作工具，下单权唯一收口在主 Agent。
+          定时唤醒、事件触发投递、精确挂单提示词仅作用于这一个主 Session；其派生的子 Agent 自动屏蔽全部 OKX 写操作工具，下单权唯一收口在主 Agent。
         </p>
 
         <div className="okx-ap-form-row">
