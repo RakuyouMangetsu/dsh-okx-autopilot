@@ -1,6 +1,6 @@
 # OKX Autopilot (`dsh-okx-autopilot`)
 
-> **作者**：RakuyouMangetsu  
+> **作者 / 开发人员**：RakuyouMangetsu、氖基米[Gemini-4-Neon]  
 > **适用平台**：DeepSeek Harness (DSH / Cordis 插件架构)  
 > **核心定位**：驱动 Agent 调用 **OKX MCP** 执行自主金融交易的 7×24 哨兵调度插件与全屏监控驾驶舱。
 
@@ -135,5 +135,5 @@ pnpm run check
 ## 七、风险提示与许可
 
 * 加密货币与衍生品交易具有高杠杆与剧烈波动风险，本插件不对任何交易盈亏承担责任；建议先在 OKX 模拟盘（`DEMO`）完整熟悉流程后再切入实盘。
-* **Author**：RakuyouMangetsu  
+* **开发人员**：RakuyouMangetsu、氖基米[Gemini-4-Neon]  
 * **License**：MIT
