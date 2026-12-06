@@ -60,6 +60,7 @@ export class MasterSessionGuard implements MasterStatusProvider {
   private liveMasterStatus: 'cold' | 'idle' | 'running' = 'cold';
   private activeSubagents = new Map<SessionId, SessionId>(); // childId -> parentId
   private scopedDisposers = new Map<SessionId, Array<() => void>>();
+  private globalPromptDisposers: Array<() => void> = [];
   private eventUnsubs: Array<() => void> = [];
 
   constructor(
@@ -106,11 +107,29 @@ export class MasterSessionGuard implements MasterStatusProvider {
       unsub();
     }
     this.eventUnsubs = [];
+    this.cleanupGlobalPrompts();
     for (const disposers of this.scopedDisposers.values()) {
       for (const fn of disposers) fn();
     }
     this.scopedDisposers.clear();
     this.activeSubagents.clear();
+  }
+
+  /**
+   * Re-attach prompt sections/contexts for an already-bound live master session
+   * so DSH emits `system-prompt/change` and immediately applies updated config
+   * / customUserPrompt to the existing session without needing rebind or restart.
+   */
+  refreshMasterSessionBindings(): void {
+    const masterId = this.getMasterSessionId();
+    if (!masterId) return;
+
+    const liveAgent = getService<AgentsService>(this.ctx, 'agents')?.get(masterId);
+    if (liveAgent) {
+      this.attachToMasterAgent(liveAgent);
+    }
+    // Also cycle global prompt hooks so runtimes using root systemPrompt receive `system-prompt/change`
+    this.installGlobalPromptHooks();
   }
 
   getMasterSessionId(): SessionId | null {
@@ -314,10 +333,11 @@ export class MasterSessionGuard implements MasterStatusProvider {
    * for runtimes that assemble prompts through the root `ctx.systemPrompt`.
    */
   private installGlobalPromptHooks(): void {
+    this.cleanupGlobalPrompts();
     const promptSvc = getService<SystemPromptService>(this.ctx, 'systemPrompt');
     if (!promptSvc) return;
 
-    this.eventUnsubs.push(
+    this.globalPromptDisposers.push(
       promptSvc.section({
         name: 'okx-autopilot-charter-global',
         order: 655,
@@ -348,6 +368,17 @@ export class MasterSessionGuard implements MasterStatusProvider {
         },
       }),
     );
+  }
+
+  private cleanupGlobalPrompts(): void {
+    for (const fn of this.globalPromptDisposers) {
+      try {
+        fn();
+      } catch {
+        // Ignore disposer errors
+      }
+    }
+    this.globalPromptDisposers = [];
   }
 
   private cleanupScoped(sessionId: SessionId): void {

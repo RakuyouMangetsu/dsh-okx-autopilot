@@ -263,7 +263,18 @@ export class AutopilotStore {
     const nextMin = patch.minIntervalSec ?? current.minIntervalSec;
     const nextMax = Math.max(nextMin, patch.maxIntervalSec ?? current.maxIntervalSec);
     const nextDefault = clamp(patch.defaultIntervalSec ?? current.defaultIntervalSec, nextMin, nextMax);
-    const nextCurrent = clamp(patch.currentIntervalSec ?? current.currentIntervalSec, nextMin, nextMax);
+
+    // If user updated defaultIntervalSec without passing currentIntervalSec, apply the new interval immediately
+    const defaultChanged =
+      patch.defaultIntervalSec !== undefined && nextDefault !== current.defaultIntervalSec;
+    const effectiveCurrentInput =
+      patch.currentIntervalSec !== undefined
+        ? patch.currentIntervalSec
+        : defaultChanged
+          ? nextDefault
+          : current.currentIntervalSec;
+    const nextCurrent = clamp(effectiveCurrentInput, nextMin, nextMax);
+
     const nextWarn = patch.compactionWarnRatio ?? current.compactionWarnRatio;
     const nextCritical = Math.max(nextWarn + 0.05, patch.compactionCriticalRatio ?? current.compactionCriticalRatio);
 
@@ -274,6 +285,12 @@ export class AutopilotStore {
       maxIntervalSec: nextMax,
       defaultIntervalSec: nextDefault,
       currentIntervalSec: nextCurrent,
+      ...(defaultChanged && patch.lastIntervalSource === undefined
+        ? {
+            lastIntervalSource: 'human' as const,
+            lastIntervalReason: 'Updated default interval from control panel',
+          }
+        : {}),
       compactionWarnRatio: nextWarn,
       compactionCriticalRatio: Math.min(0.98, nextCritical),
     });

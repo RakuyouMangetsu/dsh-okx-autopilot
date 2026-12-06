@@ -267,6 +267,10 @@ export class AutopilotRuntime {
   private async handleConfigUpdated(): Promise<void> {
     const cfg = this.store.getConfig();
     const prevEnv = this.mirror.getSnapshot().environment;
+
+    // Immediately propagate updated prompts, heartbeat cadence, thresholds & subscriptions
+    // to any already-bound live master session.
+    this.guard.refreshMasterSessionBindings();
     this.heartbeat.reschedule();
     const creds = await this.credentials.resolve();
     this.mirror.setCredentialsConfigured(creds !== null);
@@ -276,6 +280,7 @@ export class AutopilotRuntime {
     } else {
       this.syncPublicSubscriptions();
     }
+    this.remote.scheduleBroadcast();
   }
 
   private async handleCredentialsUpdated(): Promise<void> {

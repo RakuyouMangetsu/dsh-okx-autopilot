@@ -56,7 +56,29 @@ export const SettingsPromptTab: React.FC<SettingsPromptTabProps> = ({ state, onR
 
   useEffect(() => {
     setCredentialsFilePath(cfg.credentialsFilePath);
-  }, [cfg.credentialsFilePath]);
+    setEnvironment(cfg.environment);
+    setDefaultIntervalSec(String(cfg.defaultIntervalSec));
+    setMinIntervalSec(String(cfg.minIntervalSec));
+    setMaxIntervalSec(String(cfg.maxIntervalSec));
+    setCoalesceWindowMs(String(cfg.coalesceWindowMs));
+    setWarnRatioPct(String(Math.round(cfg.compactionWarnRatio * 100)));
+    setCritRatioPct(String(Math.round(cfg.compactionCriticalRatio * 100)));
+    setResetOnTurn(cfg.resetTimerOnActiveTurn);
+    setWatchedText(cfg.watchedInstruments.join(', '));
+    setCustomPrompt(cfg.customUserPrompt);
+  }, [
+    cfg.credentialsFilePath,
+    cfg.environment,
+    cfg.defaultIntervalSec,
+    cfg.minIntervalSec,
+    cfg.maxIntervalSec,
+    cfg.coalesceWindowMs,
+    cfg.compactionWarnRatio,
+    cfg.compactionCriticalRatio,
+    cfg.resetTimerOnActiveTurn,
+    cfg.watchedInstruments.join(','),
+    cfg.customUserPrompt,
+  ]);
 
   const handleSaveTokenFilePath = async (e: React.FormEvent) => {
     e.preventDefault();
