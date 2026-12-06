@@ -18,9 +18,9 @@ export const LivePortfolioTab: React.FC<LivePortfolioTabProps> = ({ okx }) => {
     <>
       {!okx.credentialsConfigured && (
         <div className="okx-ap-card" style={{ borderColor: 'var(--dsw-alias-state-warn-primary, #d29922)' }}>
-          <strong>尚未配置独立只读 OKX API Key</strong>
+          <strong>尚未加载独立只读 OKX 令牌文件</strong>
           <p className="okx-ap-muted" style={{ margin: '6px 0 0' }}>
-            请前往「配置与提示词」标签页填入独立只读 API Key / Secret / Passphrase，以开启实时账户、持仓、挂单与算法单推送（插件永不发起任何写请求）。
+            请前往「配置与提示词」标签页查看独立令牌文件路径（可一键生成空白模板），手动编辑填入 OKX 只读 API 凭证后点击「重新加载令牌文件」即可开启实时监听（插件永不发起任何写请求）。
           </p>
         </div>
       )}

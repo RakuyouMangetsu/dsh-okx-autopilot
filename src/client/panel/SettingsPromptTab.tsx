@@ -15,10 +15,8 @@ export interface SettingsPromptTabProps {
 export const SettingsPromptTab: React.FC<SettingsPromptTabProps> = ({ state, onRefresh }) => {
   const cfg = state.config;
 
-  // Credentials form
-  const [apiKey, setApiKey] = useState('');
-  const [secretKey, setSecretKey] = useState('');
-  const [passphrase, setPassphrase] = useState('');
+  // Standalone token file path & status
+  const [credentialsFilePath, setCredentialsFilePath] = useState(cfg.credentialsFilePath);
   const [credMessage, setCredMessage] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<CredentialsTestResponse | null>(null);
 
@@ -47,26 +45,51 @@ export const SettingsPromptTab: React.FC<SettingsPromptTabProps> = ({ state, onR
     setSelectedSession(cfg.masterSessionId ?? '');
   }, [cfg.masterSessionId]);
 
-  const handleSaveCreds = async (e: React.FormEvent) => {
+  useEffect(() => {
+    setCredentialsFilePath(cfg.credentialsFilePath);
+  }, [cfg.credentialsFilePath]);
+
+  const handleSaveTokenFilePath = async (e: React.FormEvent) => {
     e.preventDefault();
     setCredMessage(null);
     try {
-      await autopilotApi.saveCredentials({ apiKey, secretKey, passphrase });
-      setApiKey('');
-      setSecretKey('');
-      setPassphrase('');
-      setCredMessage('独立只读 OKX API 凭证已加密保存并重新连接监听通道。');
+      await autopilotApi.updateConfig({ credentialsFilePath: credentialsFilePath.trim() });
+      const desc = await autopilotApi.reloadCredentials();
+      setCredMessage(
+        desc.configured
+          ? `已切换并加载只读令牌文件 (${desc.maskedApiKey ?? '****'})。`
+          : `路径已保存，当前状态：${desc.error ?? desc.status}`,
+      );
       await onRefresh();
     } catch (err) {
-      setCredMessage(`保存失败: ${err instanceof Error ? err.message : String(err)}`);
+      setCredMessage(`保存路径失败: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
-  const handleClearCreds = async () => {
-    await autopilotApi.clearCredentials();
-    setTestResult(null);
-    setCredMessage('已清除独立只读凭证。');
-    await onRefresh();
+  const handleReloadTokenFile = async () => {
+    setCredMessage(null);
+    try {
+      const desc = await autopilotApi.reloadCredentials();
+      setCredMessage(
+        desc.configured
+          ? `令牌文件热重载成功 (${desc.maskedApiKey ?? '****'})，已重连监听通道。`
+          : `令牌文件尚未就绪：${desc.error ?? desc.status}`,
+      );
+      await onRefresh();
+    } catch (err) {
+      setCredMessage(`重载失败: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleInitTemplate = async () => {
+    setCredMessage(null);
+    try {
+      const res = await autopilotApi.initCredentialsTemplate();
+      setCredMessage(res.message);
+      await onRefresh();
+    } catch (err) {
+      setCredMessage(`生成模板失败: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   const handleTestCreds = async () => {
@@ -116,38 +139,44 @@ export const SettingsPromptTab: React.FC<SettingsPromptTabProps> = ({ state, onR
 
   return (
     <>
-      {/* 1. Independent Read-Only OKX Credentials */}
-      <form className="okx-ap-card" onSubmit={handleSaveCreds}>
+      {/* 1. Independent Read-Only OKX Token File */}
+      <form className="okx-ap-card" onSubmit={handleSaveTokenFilePath}>
         <h4 className="okx-ap-section-title">
-          <span>1. 独立只读 OKX API 凭证（仅插件哨兵使用，永不下单）</span>
+          <span>1. 独立只读 OKX 令牌文件（自行本地编辑，永不经网页传明文密钥）</span>
           <span className={`okx-ap-badge ${state.credentials.configured ? 'okx-ap-badge-ok' : 'okx-ap-badge-warn'}`}>
             {state.credentials.configured
-              ? `已配置 (${state.credentials.maskedApiKey ?? '****'})`
-              : '未配置'}
+              ? `已加载 (${state.credentials.maskedApiKey ?? '****'})`
+              : state.credentials.status}
           </span>
         </h4>
         <p className="okx-ap-muted" style={{ marginTop: 0 }}>
-          强烈建议在 OKX 后台创建一把仅勾选「读取」权限的独立 API Key 供本插件监听 WebSocket；真实交易由主 Agent 独立调用 OKX MCP 完成。
+          插件仅读取本地独立 JSON 令牌文件（格式 <code>{'{ "apiKey", "secretKey", "passphrase" }'}</code>），建议仅赋予 OKX 只读权限；编辑保存后点击「重新加载令牌文件」即可热生效。
         </p>
         <div className="okx-ap-form-row">
-          <div className="okx-ap-field" style={{ flex: 1 }}>
-            <label>Read-Only API Key</label>
-            <input className="okx-ap-input" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="输入新的只读 API Key" />
+          <div className="okx-ap-field" style={{ flex: 1, minWidth: 280 }}>
+            <label>令牌文件路径（支持 ~ 主目录、绝对路径，或通过环境变量 OKX_AUTOPILOT_CREDENTIALS_FILE 覆盖）</label>
+            <input
+              className="okx-ap-input"
+              value={credentialsFilePath}
+              onChange={(e) => setCredentialsFilePath(e.target.value)}
+              placeholder="~/.okx-autopilot/okx-readonly.credentials.json"
+            />
           </div>
-          <div className="okx-ap-field" style={{ flex: 1 }}>
-            <label>Secret Key</label>
-            <input className="okx-ap-input" type="password" value={secretKey} onChange={(e) => setSecretKey(e.target.value)} placeholder="输入 Secret Key" />
-          </div>
-          <div className="okx-ap-field" style={{ flex: 1 }}>
-            <label>Passphrase</label>
-            <input className="okx-ap-input" type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder="输入 Passphrase" />
-          </div>
-          <button type="submit" className="okx-ap-btn okx-ap-btn-primary">保存凭证</button>
-          <button type="button" className="okx-ap-btn" onClick={() => void handleTestCreds()}>测试只读连通</button>
-          {state.credentials.configured && (
-            <button type="button" className="okx-ap-btn okx-ap-btn-danger" onClick={() => void handleClearCreds()}>清除</button>
+          <button type="submit" className="okx-ap-btn okx-ap-btn-primary">保存路径并加载</button>
+          <button type="button" className="okx-ap-btn" onClick={() => void handleReloadTokenFile()}>重新加载令牌文件</button>
+          {state.credentials.status === 'file_not_found' && (
+            <button type="button" className="okx-ap-btn" onClick={() => void handleInitTemplate()}>生成空白模板</button>
           )}
+          <button type="button" className="okx-ap-btn" onClick={() => void handleTestCreds()}>测试只读连通</button>
         </div>
+        <div className="okx-ap-muted" style={{ marginTop: 8 }}>
+          实际解析路径：<code>{state.credentials.resolvedPath}</code>
+        </div>
+        {state.credentials.error && !state.credentials.configured && (
+          <div className="okx-ap-badge-warn" style={{ marginTop: 6, fontSize: 12 }}>
+            {state.credentials.error}
+          </div>
+        )}
         {credMessage && <div className="okx-ap-muted" style={{ marginTop: 8 }}>{credMessage}</div>}
         {testResult && (
           <div className={testResult.ok ? 'okx-ap-badge-ok' : 'okx-ap-badge-err'} style={{ marginTop: 8, fontSize: 12 }}>

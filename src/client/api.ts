@@ -5,7 +5,6 @@ import {
   type CreateWatchRequest,
   type CredentialsTestResponse,
   type DashboardStreamEvent,
-  type SaveCredentialsRequest,
   type SessionListItem,
   type UpdateConfigRequest,
   type UpdateWatchRequest,
@@ -59,16 +58,22 @@ export const autopilotApi = {
     });
   },
 
-  saveCredentials(body: SaveCredentialsRequest): Promise<{ configured: boolean; maskedApiKey?: string }> {
-    return requestJson(API_ROUTES.credentials, {
+  reloadCredentials(): Promise<AutopilotDashboardState['credentials']> {
+    return requestJson(API_ROUTES.credentialsReload, {
       method: 'POST',
-      body: JSON.stringify(body),
+      body: '{}',
     });
   },
 
-  clearCredentials(): Promise<{ configured: boolean }> {
-    return requestJson(API_ROUTES.credentials, {
-      method: 'DELETE',
+  initCredentialsTemplate(): Promise<{
+    created: boolean;
+    resolvedPath: string;
+    message: string;
+    credentials: AutopilotDashboardState['credentials'];
+  }> {
+    return requestJson(API_ROUTES.credentialsInitTemplate, {
+      method: 'POST',
+      body: '{}',
     });
   },
 
