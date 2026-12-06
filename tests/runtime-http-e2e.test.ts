@@ -67,7 +67,14 @@ test('AutopilotRuntime end-to-end simulation: HTTP cockpit API, master tools, sl
       resolveAgent: async () => ({ agent: masterAgent }),
       list: async () => ({
         items: [
-          { sessionId: masterAgent.id, title: 'OKX Trader', running: false, blank: false, updatedAt: 2000 },
+          {
+            sessionId: masterAgent.id,
+            running: false,
+            blank: false,
+            updatedAt: 2000,
+            cwd: 'E:\\trading',
+            projections: { values: { title: { title: 'OKX 实盘主交易员' } } },
+          },
           { sessionId: otherAgent.id, title: 'Code Chat', running: false, blank: false, updatedAt: 1500 },
         ],
       }),
@@ -107,7 +114,11 @@ test('AutopilotRuntime end-to-end simulation: HTTP cockpit API, master tools, sl
 
   const call = createHttpCall((req, res) => runtime.remote.handleRequest(req, res));
 
-  // 1. Bind master session via HTTP API
+  // 1. Bind master session via HTTP API & verify projection title extraction
+  const sessionsRes = await call('GET', API_ROUTES.sessions);
+  assert.equal(sessionsRes.statusCode, 200);
+  assert.equal(sessionsRes.json.data[0].title, 'OKX 实盘主交易员');
+
   const bindRes = await call('POST', API_ROUTES.bindSession, { sessionId: masterAgent.id });
   assert.equal(bindRes.statusCode, 200);
   assert.equal(bindRes.json.data.masterSessionId, masterAgent.id);

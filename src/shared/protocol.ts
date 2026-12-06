@@ -90,6 +90,7 @@ export interface UpdateWatchRequest {
 export interface SessionListItem {
   readonly sessionId: string;
   readonly title?: string;
+  readonly cwd?: string;
   readonly running: boolean;
   readonly updatedAt: number;
   readonly isMaster: boolean;

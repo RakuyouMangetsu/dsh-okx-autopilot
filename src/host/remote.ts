@@ -393,12 +393,37 @@ export class AutopilotRemoteServer {
       .filter((item) => item.origin !== 'subagent')
       .map((item) => ({
         sessionId: item.sessionId,
-        title: item.title,
+        title: extractSessionTitle(item),
+        cwd: item.cwd,
         running: item.running,
         updatedAt: item.updatedAt,
         isMaster: item.sessionId === masterId,
-      }));
+      }))
+      .sort((a, b) => {
+        if (a.isMaster !== b.isMaster) return a.isMaster ? -1 : 1;
+        return b.updatedAt - a.updatedAt;
+      });
   }
+}
+
+function extractSessionTitle(item: {
+  readonly title?: string;
+  readonly projections?: { readonly values?: Readonly<Record<string, unknown>> };
+}): string | undefined {
+  if (typeof item.title === 'string' && item.title.trim()) {
+    return item.title.trim();
+  }
+  const projTitle = item.projections?.values?.title;
+  if (typeof projTitle === 'string' && projTitle.trim()) {
+    return projTitle.trim();
+  }
+  if (projTitle && typeof projTitle === 'object' && 'title' in projTitle) {
+    const nested = (projTitle as { readonly title?: unknown }).title;
+    if (typeof nested === 'string' && nested.trim()) {
+      return nested.trim();
+    }
+  }
+  return undefined;
 }
 
 function jsonResponse(status: number, payload: unknown): Response {

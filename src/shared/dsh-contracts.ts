@@ -85,6 +85,9 @@ export interface SessionSummary {
   readonly origin?: 'subagent';
   readonly cwd?: string;
   readonly title?: string;
+  readonly projections?: {
+    readonly values?: Readonly<Record<string, unknown>>;
+  };
 }
 
 export interface SessionControllerService {
