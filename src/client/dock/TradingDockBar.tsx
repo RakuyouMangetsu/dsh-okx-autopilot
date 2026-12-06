@@ -5,6 +5,8 @@ import { formatCountdown, useAutopilotState, useNowMs } from '../store.js';
 // ============================================================================
 // Master Trading Session Companion Status Dock (`conversation.input.dock`)
 // Renders ONLY on the bound global master trading session.
+// Width matches the composer card (`--dsh-composer-card-max-width`) and uses
+// compact footer-scale typography matching DSH composer stats.
 // ============================================================================
 
 export interface TradingDockBarProps {
@@ -65,52 +67,56 @@ export const TradingDockBar: React.FC<TradingDockBarProps> = ({
   };
 
   return (
-    <div className="okx-ap-dock" data-testid="okx-autopilot-dock">
-      <div className="okx-ap-dock-left">
-        <span className={`okx-ap-badge ${state.okx.environment === 'live' ? 'okx-ap-badge-live' : 'okx-ap-badge-demo'}`}>
-          <span className={wsDotClass} />
-          OKX {state.okx.environment.toUpperCase()}
-        </span>
-        <span>
-          巡检 <strong>{state.config.paused ? '已暂停' : formatCountdown(state.heartbeat.nextTickAtMs, nowMs)}</strong>{' '}
-          <span className="okx-ap-muted">({state.heartbeat.currentIntervalSec}s)</span>
-        </span>
-        <span>
-          持仓 <strong>{posCount}</strong>
-          {posCount > 0 && (
-            <span className={state.okx.unprotectedPositionsCount > 0 ? 'okx-ap-badge-err' : 'okx-ap-badge-ok'}>
-              {' '}({protectedCount}/{posCount} 有止损)
-            </span>
-          )}
-        </span>
-        <span>
-          哨兵 <strong>{activeWatches}</strong>
-        </span>
-        <span>
-          上下文 <strong>{ctxPct}</strong>
-          {state.compaction.phase !== 'normal' && (
-            <span className="okx-ap-badge-warn"> [{state.compaction.phase}]</span>
-          )}
-        </span>
-      </div>
+    <div className="okx-ap-dock-wrap">
+      <div className="okx-ap-dock" data-testid="okx-autopilot-dock">
+        <div className="okx-ap-dock-left">
+          <span
+            className={`okx-ap-dock-pill ${state.okx.environment === 'live' ? 'okx-ap-badge-live' : 'okx-ap-badge-demo'}`}
+          >
+            <span className={wsDotClass} style={{ width: 6, height: 6 }} />
+            OKX {state.okx.environment.toUpperCase()}
+          </span>
+          <span>
+            巡检 <strong>{state.config.paused ? '暂停' : formatCountdown(state.heartbeat.nextTickAtMs, nowMs)}</strong>{' '}
+            ({state.heartbeat.currentIntervalSec}s)
+          </span>
+          <span>
+            持仓 <strong>{posCount}</strong>
+            {posCount > 0 && (
+              <span className={state.okx.unprotectedPositionsCount > 0 ? 'okx-ap-badge-err' : 'okx-ap-badge-ok'}>
+                {' '}({protectedCount}/{posCount} 止损)
+              </span>
+            )}
+          </span>
+          <span>
+            哨兵 <strong>{activeWatches}</strong>
+          </span>
+          <span>
+            上下文 <strong>{ctxPct}</strong>
+            {state.compaction.phase !== 'normal' && (
+              <span className="okx-ap-badge-warn"> [{state.compaction.phase}]</span>
+            )}
+          </span>
+        </div>
 
-      <div className="okx-ap-dock-right">
-        {onOpenDashboard && (
-          <button type="button" className="okx-ap-btn" onClick={onOpenDashboard}>
-            驾驶舱
+        <div className="okx-ap-dock-right">
+          {onOpenDashboard && (
+            <button type="button" className="okx-ap-dock-btn" onClick={onOpenDashboard}>
+              驾驶舱
+            </button>
+          )}
+          <button type="button" className="okx-ap-dock-btn" disabled={busy} onClick={handleTriggerNow}>
+            立即巡检
           </button>
-        )}
-        <button type="button" className="okx-ap-btn" disabled={busy} onClick={handleTriggerNow}>
-          立即巡检
-        </button>
-        <button
-          type="button"
-          className={`okx-ap-btn ${state.config.paused ? 'okx-ap-btn-primary' : 'okx-ap-btn-warn'}`}
-          disabled={busy}
-          onClick={handleTogglePause}
-        >
-          {state.config.paused ? '恢复唤醒' : '暂停唤醒'}
-        </button>
+          <button
+            type="button"
+            className={`okx-ap-dock-btn ${state.config.paused ? 'okx-ap-dock-btn-primary' : 'okx-ap-dock-btn-warn'}`}
+            disabled={busy}
+            onClick={handleTogglePause}
+          >
+            {state.config.paused ? '恢复' : '暂停'}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -322,17 +322,34 @@ export const AUTOPILOT_CSS = `
   font-size: var(--okx-fs-sm);
 }
 
+.okx-ap-dock-wrap {
+  box-sizing: border-box;
+  width: calc(100% - 2 * var(--dsh-composer-side-clearance, 16px));
+  max-width: var(--dsh-composer-card-max-width, 768px);
+  margin: 0 auto 6px;
+}
+
 .okx-ap-dock {
+  box-sizing: border-box;
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 14px;
+  gap: 6px 10px;
+  padding: 5px 10px;
+  min-height: 30px;
   border-radius: var(--dsw-radius-sm, 8px);
   background: var(--dsw-alias-card-fill, var(--dsw-alias-bg-layer-1, #232324));
-  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
-  font-size: var(--okx-fs-sm);
+  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.1));
+  font-size: clamp(11px, calc(var(--dsh-content-font-size, 14px) * 0.78), 13px);
+  line-height: 1.3;
+  color: var(--dsw-alias-label-secondary, #979da6);
+}
+
+.okx-ap-dock strong {
+  color: var(--dsw-alias-label-primary, #e6edf3);
+  font-weight: 500;
 }
 
 .okx-ap-dock-left,
@@ -340,7 +357,54 @@ export const AUTOPILOT_CSS = `
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
+}
+
+.okx-ap-dock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: inherit;
+  font-weight: 500;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
+  background: var(--dsw-alias-bg-layer-2, #2c2c2e);
+}
+
+.okx-ap-dock-btn {
+  appearance: none;
+  cursor: pointer;
+  padding: 2px 7px;
+  border-radius: var(--dsw-radius-xs, 4px);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  line-height: 1.3;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.22));
+  background: var(--dsw-alias-button-floating-fill, transparent);
+  color: var(--dsw-alias-label-primary, #e6edf3);
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.okx-ap-dock-btn:hover:not(:disabled) {
+  background: var(--dsw-alias-button-floating-hover, var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.08)));
+}
+
+.okx-ap-dock-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.okx-ap-dock-btn-primary {
+  background: var(--dsw-alias-button-primary-fill, var(--dsw-alias-brand-primary, #2f81f7));
+  border-color: var(--dsw-alias-button-primary-fill, var(--dsw-alias-brand-primary, #2f81f7));
+  color: var(--dsw-alias-label-primary-foreground, #ffffff);
+}
+
+.okx-ap-dock-btn-warn {
+  border-color: var(--dsw-alias-state-warn-primary, #f59e0b);
+  color: var(--dsw-alias-state-warn-label, var(--dsw-alias-state-warn-primary, #f59e0b));
 }
 
 .okx-ap-bar {
