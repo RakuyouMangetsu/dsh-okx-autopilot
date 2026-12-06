@@ -143,6 +143,7 @@ export interface ToolsService {
 
 // --- SystemPrompt Service ---
 export interface AssembleContext {
+  readonly agent?: DshAgent;
   readonly scope?: object;
   readonly signal?: AbortSignal;
 }

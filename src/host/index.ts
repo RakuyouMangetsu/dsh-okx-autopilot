@@ -21,7 +21,14 @@ import { AutopilotStore } from './store.js';
 
 export const name = 'okx-autopilot';
 
-export const inject = ['agents', 'sessionController', 'connection'] as const;
+export const inject = [
+  'agents',
+  'sessionController',
+  'connection',
+  'systemPrompt',
+  'tools',
+  'commands',
+] as const;
 
 export interface AutopilotRuntimeOptions {
   readonly wsFactory?: WebSocketFactory;

@@ -206,6 +206,10 @@ export class MasterSessionGuard implements MasterStatusProvider {
       this.liveMasterStatus = 'cold';
     }
 
+    // Re-emit system-prompt/change on root hooks so already-running or newly-bound
+    // existing sessions immediately pick up the charter & live context card on next step
+    this.installGlobalPromptHooks();
+
     // Enforce restrictions on any already-running subagents under the newly bound session
     for (const agent of agentsSvc?.list() ?? []) {
       if (this.isMasterDescendantSubagent(agent)) {
@@ -275,6 +279,7 @@ export class MasterSessionGuard implements MasterStatusProvider {
         agentPrompt.section({
           name: 'okx-autopilot-master-charter',
           order: 650,
+          interpolate: false,
           text: () => buildFullMasterPrompt(this.store.getConfig().customUserPrompt),
         }),
       );
@@ -282,6 +287,8 @@ export class MasterSessionGuard implements MasterStatusProvider {
         agentPrompt.context({
           name: 'okx-autopilot-live-card',
           order: 650,
+          interpolate: false,
+          required: true,
           text: () => this.callbacks.getLiveContextCard(),
         }),
       );
@@ -318,6 +325,7 @@ export class MasterSessionGuard implements MasterStatusProvider {
         agentPrompt.section({
           name: 'okx-autopilot-subagent-readonly',
           order: 650,
+          interpolate: false,
           text: SUBAGENT_READONLY_PROMPT,
         }),
       );
@@ -329,21 +337,31 @@ export class MasterSessionGuard implements MasterStatusProvider {
   }
 
   /**
-   * Fallback global prompt hooks scoped dynamically by `context.scope`
-   * for runtimes that assemble prompts through the root `ctx.systemPrompt`.
+   * Root prompt hooks scoped dynamically by `context.agent ?? context.scope`.
+   * Ensures both newly created sessions AND existing sessions bound later
+   * always receive the master trading charter and live sentinel context card.
    */
   private installGlobalPromptHooks(): void {
     this.cleanupGlobalPrompts();
     const promptSvc = getService<SystemPromptService>(this.ctx, 'systemPrompt');
     if (!promptSvc) return;
 
+    const resolveTargetAgent = (assembleCtx: { readonly agent?: DshAgent; readonly scope?: object }): DshAgent | undefined => {
+      const candidate = assembleCtx.agent ?? (assembleCtx.scope as DshAgent | undefined);
+      if (candidate && typeof candidate.id === 'string') {
+        return candidate;
+      }
+      return undefined;
+    };
+
     this.globalPromptDisposers.push(
       promptSvc.section({
         name: 'okx-autopilot-charter-global',
         order: 655,
+        interpolate: false,
         text: (assembleCtx) => {
-          const scopeAgent = assembleCtx.scope as DshAgent | undefined;
-          if (!scopeAgent || typeof scopeAgent.id !== 'string') return '';
+          const scopeAgent = resolveTargetAgent(assembleCtx);
+          if (!scopeAgent) return '';
           if (this.scopedDisposers.has(scopeAgent.id)) return '';
           if (this.isMasterAgent(scopeAgent)) {
             return buildFullMasterPrompt(this.store.getConfig().customUserPrompt);
@@ -357,9 +375,11 @@ export class MasterSessionGuard implements MasterStatusProvider {
       promptSvc.context({
         name: 'okx-autopilot-live-card-global',
         order: 655,
+        interpolate: false,
+        required: true,
         text: (assembleCtx) => {
-          const scopeAgent = assembleCtx.scope as DshAgent | undefined;
-          if (!scopeAgent || typeof scopeAgent.id !== 'string') return '';
+          const scopeAgent = resolveTargetAgent(assembleCtx);
+          if (!scopeAgent) return '';
           if (this.scopedDisposers.has(scopeAgent.id)) return '';
           if (this.isMasterAgent(scopeAgent)) {
             return this.callbacks.getLiveContextCard();

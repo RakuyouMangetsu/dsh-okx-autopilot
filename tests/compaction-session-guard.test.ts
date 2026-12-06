@@ -206,6 +206,65 @@ test('MasterSessionGuard restricts all OKX write tools on subagents (including n
   guard.stop();
 });
 
+test('MasterSessionGuard injects charter and live context into an already-existing session immediately upon binding', async () => {
+  const registeredGlobalSections: Array<{ name: string; text: string | ((ctx: any) => string); interpolate?: boolean }> = [];
+  const registeredGlobalContexts: Array<{ name: string; text: string | ((ctx: any) => string); required?: boolean }> = [];
+
+  const host = createMockHostRuntime();
+  const rootCtx: HostContext = {
+    ...host.ctx,
+    systemPrompt: {
+      section: (s) => {
+        registeredGlobalSections.push(s);
+        return () => {
+          const idx = registeredGlobalSections.indexOf(s);
+          if (idx >= 0) registeredGlobalSections.splice(idx, 1);
+        };
+      },
+      context: (c) => {
+        registeredGlobalContexts.push(c);
+        return () => {
+          const idx = registeredGlobalContexts.indexOf(c);
+          if (idx >= 0) registeredGlobalContexts.splice(idx, 1);
+        };
+      },
+    },
+  };
+
+  const store = new AutopilotStore({ persistFilePath: null });
+  const guard = new MasterSessionGuard(rootCtx, store, {
+    getLiveContextCard: () => 'LIVE_SENTINEL_CARD_CONTENT',
+  });
+  guard.start();
+
+  // Existing session already created BEFORE being bound as master (and without scoped agent.ctx)
+  const existingAgent: DshAgent = {
+    id: 'existing_session_99',
+    session: { id: 'existing_session_99', header: { id: 'existing_session_99', createdAt: 1000 } },
+  };
+
+  // Before binding: global hooks emit empty strings for this session
+  const evalSection = () => {
+    const s = registeredGlobalSections[0]!;
+    return typeof s.text === 'function' ? s.text({ agent: existingAgent, scope: existingAgent }) : s.text;
+  };
+  const evalContext = () => {
+    const c = registeredGlobalContexts[0]!;
+    return typeof c.text === 'function' ? c.text({ agent: existingAgent, scope: existingAgent }) : c.text;
+  };
+  assert.equal(evalSection(), '');
+  assert.equal(evalContext(), '');
+
+  // Bind existing session as master -> immediately injects charter + required live context card!
+  await guard.bindMasterSession('existing_session_99');
+  assert.equal(registeredGlobalSections[0]!.interpolate, false);
+  assert.equal(registeredGlobalContexts[0]!.required, true);
+  assert.ok(evalSection().includes('离线防线优先'));
+  assert.equal(evalContext(), 'LIVE_SENTINEL_CARD_CONTENT');
+
+  guard.stop();
+});
+
 test('CompactionCoordinator negotiates at warn threshold, supports delay + pre-compact TP/SL check, and runs compactNow on idle', async () => {
   const host = createMockHostRuntime();
   const store = new AutopilotStore({ persistFilePath: null });
