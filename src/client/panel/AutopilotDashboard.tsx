@@ -81,7 +81,7 @@ export const AutopilotDashboard: React.FC<AutopilotDashboardProps> = ({ onOpenMa
       {/* Top Global Status & Controls Bar */}
       <div className="okx-ap-topbar">
         <div className="okx-ap-title-group">
-          <span className="okx-ap-title">OKX Autopilot 交易驾驶舱</span>
+          <span className="okx-ap-title">OKX Autopilot 控制面板</span>
           <span className="okx-ap-muted">by RakuyouMangetsu &amp; 氖基米[Gemini-4-Neon]</span>
           <span className={`okx-ap-badge ${state.okx.environment === 'live' ? 'okx-ap-badge-live' : 'okx-ap-badge-demo'}`}>
             {state.okx.environment === 'live' ? 'LIVE 实盘只读监控' : 'DEMO 模拟盘监控'}

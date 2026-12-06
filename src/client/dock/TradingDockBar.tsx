@@ -102,7 +102,7 @@ export const TradingDockBar: React.FC<TradingDockBarProps> = ({
         <div className="okx-ap-dock-right">
           {onOpenDashboard && (
             <button type="button" className="okx-ap-dock-btn" onClick={onOpenDashboard}>
-              驾驶舱
+              控制面板
             </button>
           )}
           <button type="button" className="okx-ap-dock-btn" disabled={busy} onClick={handleTriggerNow}>

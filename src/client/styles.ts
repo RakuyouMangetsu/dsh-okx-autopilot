@@ -3,16 +3,16 @@ const STYLE_ELEMENT_ID = 'dsh-okx-autopilot-styles';
 export const AUTOPILOT_CSS = `
 .okx-ap-root,
 .okx-ap-dock {
-  --okx-fs-base: var(--dsh-content-font-size, 14px);
-  --okx-fs-xs: calc(var(--okx-fs-base) * 0.85);
-  --okx-fs-sm: calc(var(--okx-fs-base) * 0.93);
+  --okx-fs-base: clamp(12px, calc(var(--dsh-content-font-size, 14px) * 0.86), 14.5px);
+  --okx-fs-xs: clamp(10.5px, calc(var(--okx-fs-base) * 0.85), 12px);
+  --okx-fs-sm: clamp(11.5px, calc(var(--okx-fs-base) * 0.92), 13px);
   --okx-fs-md: var(--okx-fs-base);
-  --okx-fs-lg: calc(var(--okx-fs-base) * 1.18);
-  --okx-fs-xl: calc(var(--okx-fs-base) * 1.45);
-  --okx-fs-code: max(calc(var(--dsh-code-font-size, 12px) + 1px), calc(var(--okx-fs-base) * 0.88));
+  --okx-fs-lg: clamp(13.5px, calc(var(--okx-fs-base) * 1.1), 16px);
+  --okx-fs-xl: clamp(15.5px, calc(var(--okx-fs-base) * 1.26), 19px);
+  --okx-fs-code: clamp(11px, calc(var(--dsh-code-font-size, 11.5px) + 0.5px), 13px);
   font-family: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
   font-size: var(--okx-fs-md);
-  line-height: 1.5;
+  line-height: 1.45;
   color: var(--dsw-alias-label-primary, #e6edf3);
 }
 
@@ -30,8 +30,8 @@ export const AUTOPILOT_CSS = `
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 20px;
+  gap: 8px 12px;
+  padding: 10px 16px;
   background: var(--dsw-alias-bg-layer-1, #232324);
   border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
 }
@@ -40,7 +40,7 @@ export const AUTOPILOT_CSS = `
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .okx-ap-title {
@@ -53,8 +53,8 @@ export const AUTOPILOT_CSS = `
 .okx-ap-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
+  gap: 5px;
+  padding: 2px 8px;
   border-radius: 999px;
   font-size: var(--okx-fs-xs);
   font-weight: 500;
@@ -119,12 +119,12 @@ export const AUTOPILOT_CSS = `
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 6px 13px;
-  border-radius: var(--dsw-radius-sm, 8px);
+  padding: 4px 10px;
+  border-radius: var(--dsw-radius-sm, 6px);
   font-family: inherit;
   font-size: var(--okx-fs-sm);
   font-weight: 500;
-  line-height: 1.35;
+  line-height: 1.3;
   border: 1px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.25));
   background: var(--dsw-alias-button-floating-fill, var(--dsw-alias-bg-layer-2, #2c2c2e));
   color: var(--dsw-alias-label-primary, #e6edf3);
@@ -167,8 +167,8 @@ export const AUTOPILOT_CSS = `
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 0 20px;
+  gap: 4px;
+  padding: 0 16px;
   background: var(--dsw-alias-bg-layer-1, #232324);
   border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
 }
@@ -176,9 +176,9 @@ export const AUTOPILOT_CSS = `
 .okx-ap-tab {
   appearance: none;
   cursor: pointer;
-  padding: 11px 16px;
+  padding: 8px 13px;
   font-family: inherit;
-  font-size: var(--okx-fs-md);
+  font-size: var(--okx-fs-sm);
   font-weight: 500;
   color: var(--dsw-alias-label-secondary, #979da6);
   border: none;
@@ -200,29 +200,29 @@ export const AUTOPILOT_CSS = `
 .okx-ap-body {
   flex: 1;
   overflow-y: auto;
-  padding: 18px 20px 32px;
+  padding: 14px 16px 24px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .okx-ap-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
 }
 
 .okx-ap-card {
   background: var(--dsw-alias-card-fill, var(--dsw-alias-bg-layer-1, #212123));
   border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
-  border-radius: var(--dsw-radius-md, 12px);
-  padding: 14px 16px;
+  border-radius: var(--dsw-radius-md, 10px);
+  padding: 11px 14px;
 }
 
 .okx-ap-card-label {
   font-size: var(--okx-fs-xs);
   color: var(--dsw-alias-label-secondary, #979da6);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .okx-ap-card-val {
@@ -235,7 +235,7 @@ export const AUTOPILOT_CSS = `
 .okx-ap-section-title {
   font-size: var(--okx-fs-md);
   font-weight: 600;
-  margin: 0 0 12px;
+  margin: 0 0 9px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -254,7 +254,7 @@ export const AUTOPILOT_CSS = `
 .okx-ap-table th,
 .okx-ap-table td {
   text-align: left;
-  padding: 9px 10px;
+  padding: 7px 9px;
   border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.1));
 }
 
@@ -270,11 +270,11 @@ export const AUTOPILOT_CSS = `
   background: var(--dsw-alias-bg-layer-2, #2c2c2e);
   border: 1px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.28));
   color: var(--dsw-alias-label-primary, #e6edf3);
-  border-radius: var(--dsw-radius-sm, 8px);
-  padding: 7px 10px;
+  border-radius: var(--dsw-radius-sm, 6px);
+  padding: 5px 9px;
   font-family: inherit;
   font-size: var(--okx-fs-sm);
-  line-height: 1.4;
+  line-height: 1.35;
   box-sizing: border-box;
 }
 
