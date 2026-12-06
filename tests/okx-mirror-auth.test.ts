@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { HostContext } from '../src/shared/dsh-contracts.js';
 import {
   buildOkxWsLoginMessage,
@@ -139,10 +142,59 @@ test('OkxStateMirror computes liquidation distance, TP/SL protection transitions
   assert.equal(snap.positions[0]!.takeProfitTriggerPx, 110000);
 });
 
+test('OkxCredentialManager hot-reads standalone token file, initializes template without overwriting, and diagnoses malformed files', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'okx-ap-creds-'));
+  const tokenPath = join(dir, 'okx-readonly.credentials.json');
+  try {
+    const ctx = createBareCtx();
+    const mgr = new OkxCredentialManager(ctx, { getFilePath: () => tokenPath });
+
+    // 1. Missing file
+    let desc = await mgr.describe();
+    assert.equal(desc.configured, false);
+    assert.equal(desc.status, 'file_not_found');
+
+    // 2. Init template file creates blank JSON with missing_fields status
+    const init1 = mgr.initTemplateFile();
+    assert.equal(init1.created, true);
+    desc = await mgr.describe();
+    assert.equal(desc.configured, false);
+    assert.equal(desc.status, 'missing_fields');
+
+    // 3. Invalid JSON is accurately diagnosed
+    writeFileSync(tokenPath, '{ bad json', 'utf8');
+    desc = await mgr.describe();
+    assert.equal(desc.configured, false);
+    assert.equal(desc.status, 'invalid_json');
+
+    // 4. User fills valid read-only credentials -> hot-read succeeds immediately
+    writeFileSync(
+      tokenPath,
+      JSON.stringify({ apiKey: 'ro_key_12345678', secretKey: 'ro_sec_abc', passphrase: 'ro_pp' }),
+      'utf8',
+    );
+    desc = await mgr.describe();
+    assert.equal(desc.configured, true);
+    assert.equal(desc.status, 'configured');
+    assert.equal(desc.maskedApiKey, 'ro_k...5678');
+    assert.equal(desc.source, 'token_file');
+
+    const resolved = await mgr.resolve();
+    assert.equal(resolved?.apiKey, 'ro_key_12345678');
+
+    // 5. initTemplateFile refuses to overwrite an existing file
+    const init2 = mgr.initTemplateFile();
+    assert.equal(init2.created, false);
+    assert.equal((await mgr.resolve())?.apiKey, 'ro_key_12345678');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('OkxRestSynchronizer hydrates mirror and reconciles vanished open orders from history', async () => {
   const ctx = createBareCtx();
-  const creds = new OkxCredentialManager(ctx);
-  await creds.save({ apiKey: 'ak_ro', secretKey: 'sk_ro', passphrase: 'pp' });
+  const creds = new OkxCredentialManager(ctx, { getFilePath: () => join(tmpdir(), 'nonexistent-okx-token-1.json') });
+  creds.setMemoryOverride({ apiKey: 'ak_ro', secretKey: 'sk_ro', passphrase: 'pp' });
 
   const mirror = new OkxStateMirror();
   const events: MirrorEvent[] = [];
@@ -212,8 +264,8 @@ test('OkxRestSynchronizer hydrates mirror and reconciles vanished open orders fr
 
 test('OkxWsManager connects all 3 channels, authenticates private/business, and streams updates into mirror', async () => {
   const ctx = createBareCtx();
-  const creds = new OkxCredentialManager(ctx);
-  await creds.save({ apiKey: 'ak_ws', secretKey: 'sk_ws', passphrase: 'pp' });
+  const creds = new OkxCredentialManager(ctx, { getFilePath: () => join(tmpdir(), 'nonexistent-okx-token-2.json') });
+  creds.setMemoryOverride({ apiKey: 'ak_ws', secretKey: 'sk_ws', passphrase: 'pp' });
 
   const mirror = new OkxStateMirror();
   const mockFetch = async () =>

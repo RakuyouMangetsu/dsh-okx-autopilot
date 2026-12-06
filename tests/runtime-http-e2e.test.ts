@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { CommandDefinition, DshAgent, HostContext, ToolDefinition } from '../src/shared/dsh-contracts.js';
@@ -142,6 +145,28 @@ test('AutopilotRuntime end-to-end simulation: HTTP cockpit API, master tools, sl
 
   const delRes = await call('DELETE', `${API_ROUTES.watches}/${watchId}`);
   assert.equal(delRes.statusCode, 200);
+
+  // 5b. Test standalone token file init-template + hot reload via HTTP API
+  const tmpDir = mkdtempSync(join(tmpdir(), 'okx-ap-e2e-'));
+  const tokenFile = join(tmpDir, 'readonly.credentials.json');
+  try {
+    await call('PATCH', API_ROUTES.config, { credentialsFilePath: tokenFile });
+    const initRes = await call('POST', API_ROUTES.credentialsInitTemplate, {});
+    assert.equal(initRes.statusCode, 200);
+    assert.equal(initRes.json.data.created, true);
+
+    writeFileSync(
+      tokenFile,
+      JSON.stringify({ apiKey: 'e2e_ro_key_9999', secretKey: 'e2e_sec', passphrase: 'e2e_pp' }),
+      'utf8',
+    );
+    const reloadRes = await call('POST', API_ROUTES.credentialsReload, {});
+    assert.equal(reloadRes.statusCode, 200);
+    assert.equal(reloadRes.json.data.configured, true);
+    assert.equal(reloadRes.json.data.maskedApiKey, 'e2e_...9999');
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
 
   // 6. Verify NO manual trade/close/cancel endpoints exist
   const noClose = await call('POST', '/api/okx-autopilot/trade/close-all', {});

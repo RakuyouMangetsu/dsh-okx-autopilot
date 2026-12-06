@@ -7,6 +7,9 @@ import type {
   ToolRestriction,
 } from '../src/shared/dsh-contracts.js';
 import {
+  loadBuiltInMasterPrompt,
+} from '../src/host/agent/prompts.js';
+import {
   isRestrictedSubagentTool,
   MasterSessionGuard,
 } from '../src/host/agent/session-guard.js';
@@ -140,6 +143,14 @@ function createMockHostRuntime() {
     getCompactCalls: () => compactCalls,
   };
 }
+
+test('loadBuiltInMasterPrompt loads finalized user MASTER_SESSION_PROMPT.md directly', () => {
+  const prompt = loadBuiltInMasterPrompt();
+  assert.ok(prompt.includes('用户自定义交易纪律（高优先级）'));
+  assert.ok(prompt.includes('不得超过账户总权益的10%'));
+  assert.ok(prompt.includes('小本薄利'));
+  assert.ok(prompt.includes('V字K线'));
+});
 
 test('MasterSessionGuard restricts all OKX write tools on subagents (including nested) while keeping master unrestricted', async () => {
   assert.equal(isRestrictedSubagentTool('mcp__OKX-LIVE__swap_place_order'), true);
