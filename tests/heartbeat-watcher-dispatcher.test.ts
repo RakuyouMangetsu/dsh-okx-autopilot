@@ -51,7 +51,7 @@ function createMockDispatcherEnv(initialState: 'unbound' | 'cold' | 'idle' | 'ru
 
 test('AdaptiveHeartbeat enforces [min, max] bounds and skips routine ticks when master is busy', async () => {
   const env = createMockDispatcherEnv('idle');
-  const store = new AutopilotStore();
+  const store = new AutopilotStore({ persistFilePath: null });
   await store.updateConfig({
     masterSessionId: 'session_master_1',
     minIntervalSec: 60,
@@ -92,7 +92,7 @@ test('AdaptiveHeartbeat enforces [min, max] bounds and skips routine ticks when 
 
 test('ConditionWatcher + EventDispatcher route idle->wakeup, running+urgent->steer, running+normal->queue and coalesce storms', async () => {
   const env = createMockDispatcherEnv('idle');
-  const store = new AutopilotStore();
+  const store = new AutopilotStore({ persistFilePath: null });
   await store.updateConfig({
     masterSessionId: 'session_master_1',
     coalesceWindowMs: 200,

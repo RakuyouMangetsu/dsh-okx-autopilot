@@ -163,7 +163,7 @@ test('MasterSessionGuard restricts all OKX write tools on subagents (including n
   assert.equal(isRestrictedSubagentTool('mcp__OKX-LIVE__account_get_positions'), false);
 
   const host = createMockHostRuntime();
-  const store = new AutopilotStore();
+  const store = new AutopilotStore({ persistFilePath: null });
   const guard = new MasterSessionGuard(host.ctx, store, {
     getLiveContextCard: () => 'live card',
   });
@@ -208,7 +208,7 @@ test('MasterSessionGuard restricts all OKX write tools on subagents (including n
 
 test('CompactionCoordinator negotiates at warn threshold, supports delay + pre-compact TP/SL check, and runs compactNow on idle', async () => {
   const host = createMockHostRuntime();
-  const store = new AutopilotStore();
+  const store = new AutopilotStore({ persistFilePath: null });
   await store.updateConfig({
     masterSessionId: 'master_1',
     compactionWarnRatio: 0.75,

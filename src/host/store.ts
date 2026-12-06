@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { getService, type DomainHandle, type HostContext, type KvTable, type StorageDomainService } from '../shared/dsh-contracts.js';
+import type { HostContext } from '../shared/dsh-contracts.js';
 import {
   AutopilotConfigSchema,
   CompactionStateSchema,
@@ -15,8 +15,11 @@ import {
   type WatchRule,
 } from '../shared/types.js';
 
-const DOMAIN_NAME = 'okx-autopilot';
 const MAX_TIMELINE_ENTRIES = 300;
+
+export function getDefaultStateFilePath(): string {
+  return join(homedir(), '.okx-autopilot', 'state.json');
+}
 
 const GlobalRecordSchema = z.object({
   config: AutopilotConfigSchema,
@@ -42,7 +45,10 @@ export function createInitialCompactionState(config: AutopilotConfig): Compactio
 }
 
 function createInitialGlobal(): GlobalRecord {
-  const config = { ...DEFAULT_AUTOPILOT_CONFIG, watchedInstruments: [...DEFAULT_AUTOPILOT_CONFIG.watchedInstruments] };
+  const config: AutopilotConfig = {
+    ...DEFAULT_AUTOPILOT_CONFIG,
+    watchedInstruments: [...DEFAULT_AUTOPILOT_CONFIG.watchedInstruments],
+  };
   return {
     config,
     compaction: createInitialCompactionState(config),
@@ -50,122 +56,184 @@ function createInitialGlobal(): GlobalRecord {
 }
 
 /**
- * Durable store backed by DSH `ctx.storageDomain` with an automatic
- * in-memory fallback when running in standalone/unit-test environments.
+ * Forward-compatible, field-by-field config merge so plugin upgrades that add
+ * new fields NEVER overwrite or reset an existing user configuration file.
+ */
+function mergeConfigSafely(raw: unknown): AutopilotConfig {
+  const base: AutopilotConfig = {
+    ...DEFAULT_AUTOPILOT_CONFIG,
+    watchedInstruments: [...DEFAULT_AUTOPILOT_CONFIG.watchedInstruments],
+  };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return base;
+  }
+
+  const obj = raw as Record<string, unknown>;
+  const merged: Record<string, unknown> = { ...base };
+
+  // Copy every valid field individually so one unknown/stale field never discards the rest
+  const shape = AutopilotConfigSchema.shape;
+  for (const key of Object.keys(shape) as Array<keyof typeof shape>) {
+    if (!(key in obj)) continue;
+    const fieldResult = shape[key].safeParse(obj[key]);
+    if (fieldResult.success) {
+      merged[key] = fieldResult.data;
+    }
+  }
+
+  const minSec = Number(merged.minIntervalSec ?? base.minIntervalSec);
+  const maxSec = Math.max(minSec, Number(merged.maxIntervalSec ?? base.maxIntervalSec));
+  merged.minIntervalSec = minSec;
+  merged.maxIntervalSec = maxSec;
+  merged.defaultIntervalSec = clamp(Number(merged.defaultIntervalSec ?? base.defaultIntervalSec), minSec, maxSec);
+  merged.currentIntervalSec = clamp(Number(merged.currentIntervalSec ?? base.currentIntervalSec), minSec, maxSec);
+
+  const parsed = AutopilotConfigSchema.safeParse(merged);
+  return parsed.success ? parsed.data : base;
+}
+
+function mergeCompactionSafely(raw: unknown, config: AutopilotConfig): CompactionState {
+  const base = createInitialCompactionState(config);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return base;
+  }
+  const obj = raw as Record<string, unknown>;
+  const merged: Record<string, unknown> = { ...base };
+  const shape = CompactionStateSchema.shape;
+  for (const key of Object.keys(shape) as Array<keyof typeof shape>) {
+    if (!(key in obj)) continue;
+    const res = shape[key].safeParse(obj[key]);
+    if (res.success) {
+      merged[key] = res.data;
+    }
+  }
+  merged.warnThreshold = config.compactionWarnRatio;
+  merged.criticalThreshold = config.compactionCriticalRatio;
+  const parsed = CompactionStateSchema.safeParse(merged);
+  return parsed.success ? parsed.data : base;
+}
+
+export interface AutopilotStoreOptions {
+  /**
+   * Explicit JSON file path for durability.
+   * - Omit / undefined: defaults to `~/.okx-autopilot/state.json` (survives plugin upgrades/reinstalls).
+   * - Pass `null`: pure in-memory mode (used by unit tests).
+   */
+  readonly persistFilePath?: string | null;
+}
+
+/**
+ * Upgrade-safe durable store backed by a single transparent user-owned JSON file
+ * (`~/.okx-autopilot/state.json`).
+ *
+ * Safety guarantees:
+ * - Never overwrites an existing config file on plugin upgrade or reload.
+ * - Merges new schema fields forward-compatibly while preserving every user setting.
+ * - If an existing file has a JSON syntax error, creates a backup and refuses to clobber it.
+ * - Uses atomic temp-file + rename writes to prevent partial/corrupted files.
  */
 export class AutopilotStore {
-  private domain: DomainHandle | null = null;
-  private watchTable: KvTable<string, WatchRule> | null = null;
-  private timelineTable: KvTable<string, TimelineEntry> | null = null;
-
   private memGlobal: GlobalRecord = createInitialGlobal();
   private memWatches = new Map<string, WatchRule>();
   private memTimeline = new Map<string, TimelineEntry>();
-  private fallbackFilePath: string | null = null;
 
+  private readonly stateFilePath: string | null;
+  private writeBlockedDueToCorruptFile = false;
   private listeners = new Set<() => void>();
 
-  async open(ctx: HostContext): Promise<void> {
-    const storageDomain = getService<StorageDomainService>(ctx, 'storageDomain');
-    if (storageDomain) {
-      try {
-        const initial = createInitialGlobal();
-        this.domain = await storageDomain.open({
-          name: DOMAIN_NAME,
-          version: 1,
-          layout: 'per-record',
-          invalidRecords: 'backup-and-skip',
-          global: {
-            schema: GlobalRecordSchema,
-            initial,
-          },
-          tables: {
-            watches: { valueSchema: WatchRuleSchema },
-            timeline: { valueSchema: TimelineEntrySchema },
-          },
-        });
-
-        this.watchTable = this.domain.table<string, WatchRule>('watches');
-        this.timelineTable = this.domain.table<string, TimelineEntry>('timeline');
-
-        const loadedGlobal = this.domain.global.get() as GlobalRecord | undefined;
-        if (loadedGlobal) {
-          this.memGlobal = loadedGlobal;
-        }
-        for (const [k, v] of this.watchTable.entries()) {
-          this.memWatches.set(k, v);
-        }
-        for (const [k, v] of this.timelineTable.entries()) {
-          this.memTimeline.set(k, v);
-        }
-        return;
-      } catch {
-        // Gracefully fall back to local JSON durability if host storageDomain rejects schema version
-        this.domain = null;
-        this.watchTable = null;
-        this.timelineTable = null;
-      }
-    }
-
-    // Only enable local file persistence when running inside a real DSH host (storageDomain present)
-    if (storageDomain) {
-      this.fallbackFilePath = join(homedir(), '.okx-autopilot', 'state.json');
-      this.loadFallbackFile();
-    }
+  constructor(options: AutopilotStoreOptions = {}) {
+    this.stateFilePath =
+      options.persistFilePath === undefined ? getDefaultStateFilePath() : options.persistFilePath;
   }
 
-  private loadFallbackFile(): void {
-    if (!this.fallbackFilePath || !existsSync(this.fallbackFilePath)) return;
+  getStateFilePath(): string | null {
+    return this.stateFilePath;
+  }
+
+  async open(_ctx?: HostContext): Promise<void> {
+    if (!this.stateFilePath) {
+      return;
+    }
+    this.loadFromDisk();
+  }
+
+  async close(): Promise<void> {
+    this.listeners.clear();
+  }
+
+  private loadFromDisk(): void {
+    if (!this.stateFilePath || !existsSync(this.stateFilePath)) {
+      return;
+    }
+
+    let rawText: string;
     try {
-      const raw = JSON.parse(readFileSync(this.fallbackFilePath, 'utf8')) as {
-        global?: unknown;
-        watches?: unknown[];
-        timeline?: unknown[];
-      };
-      const parsedGlobal = GlobalRecordSchema.safeParse(raw.global);
-      if (parsedGlobal.success) {
-        this.memGlobal = parsedGlobal.data;
-      }
-      if (Array.isArray(raw.watches)) {
-        for (const item of raw.watches) {
-          const w = WatchRuleSchema.safeParse(item);
-          if (w.success) this.memWatches.set(w.data.id, w.data);
-        }
-      }
-      if (Array.isArray(raw.timeline)) {
-        for (const item of raw.timeline) {
-          const t = TimelineEntrySchema.safeParse(item);
-          if (t.success) this.memTimeline.set(t.data.id, t.data);
-        }
-      }
+      rawText = readFileSync(this.stateFilePath, 'utf8');
     } catch {
-      // Ignore corrupt fallback file
+      return;
+    }
+
+    let raw: {
+      global?: { config?: unknown; compaction?: unknown };
+      config?: unknown;
+      compaction?: unknown;
+      watches?: unknown[];
+      timeline?: unknown[];
+    };
+    try {
+      raw = JSON.parse(rawText) as typeof raw;
+    } catch {
+      // Never clobber a user-edited file that has a syntax error — back it up and freeze writes
+      this.writeBlockedDueToCorruptFile = true;
+      try {
+        copyFileSync(this.stateFilePath, `${this.stateFilePath}.corrupt.${Date.now()}.bak`);
+      } catch {
+        // Best-effort backup
+      }
+      return;
+    }
+
+    const rawConfig = raw.global?.config ?? raw.config;
+    const rawCompaction = raw.global?.compaction ?? raw.compaction;
+    const config = mergeConfigSafely(rawConfig);
+    const compaction = mergeCompactionSafely(rawCompaction, config);
+
+    this.memGlobal = { config, compaction };
+    this.memWatches.clear();
+    this.memTimeline.clear();
+
+    if (Array.isArray(raw.watches)) {
+      for (const item of raw.watches) {
+        const w = WatchRuleSchema.safeParse(item);
+        if (w.success) this.memWatches.set(w.data.id, w.data);
+      }
+    }
+    if (Array.isArray(raw.timeline)) {
+      for (const item of raw.timeline) {
+        const t = TimelineEntrySchema.safeParse(item);
+        if (t.success) this.memTimeline.set(t.data.id, t.data);
+      }
     }
   }
 
-  private persistFallbackFile(): void {
-    if (!this.fallbackFilePath) return;
+  private persistToDisk(): void {
+    if (!this.stateFilePath || this.writeBlockedDueToCorruptFile) {
+      return;
+    }
     try {
-      mkdirSync(dirname(this.fallbackFilePath), { recursive: true });
+      mkdirSync(dirname(this.stateFilePath), { recursive: true });
       const payload = {
+        schemaVersion: 1,
         global: this.memGlobal,
         watches: Array.from(this.memWatches.values()),
         timeline: Array.from(this.memTimeline.values()),
       };
-      writeFileSync(this.fallbackFilePath, JSON.stringify(payload, null, 2), 'utf8');
+      const tmpPath = `${this.stateFilePath}.tmp.${process.pid}`;
+      writeFileSync(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+      renameSync(tmpPath, this.stateFilePath);
     } catch {
-      // Best-effort local persistence
+      // Best-effort persistence
     }
-  }
-
-  async close(): Promise<void> {
-    if (this.domain) {
-      await this.domain.close();
-      this.domain = null;
-      this.watchTable = null;
-      this.timelineTable = null;
-    }
-    this.listeners.clear();
   }
 
   onChange(listener: () => void): () => void {
@@ -217,11 +285,7 @@ export class AutopilotStore {
     };
 
     this.memGlobal = { config: nextConfig, compaction: nextCompaction };
-    if (this.domain) {
-      await this.domain.global.set(this.memGlobal);
-    } else {
-      this.persistFallbackFile();
-    }
+    this.persistToDisk();
     this.emitChange();
     return nextConfig;
   }
@@ -240,11 +304,7 @@ export class AutopilotStore {
       ...this.memGlobal,
       compaction: next,
     };
-    if (this.domain) {
-      await this.domain.global.set(this.memGlobal);
-    } else {
-      this.persistFallbackFile();
-    }
+    this.persistToDisk();
     this.emitChange();
     return next;
   }
@@ -261,23 +321,15 @@ export class AutopilotStore {
   async putWatch(rule: WatchRule): Promise<WatchRule> {
     const parsed = WatchRuleSchema.parse(rule);
     this.memWatches.set(parsed.id, parsed);
-    if (this.watchTable) {
-      await this.watchTable.put(parsed.id, parsed);
-    } else {
-      this.persistFallbackFile();
-    }
+    this.persistToDisk();
     this.emitChange();
     return parsed;
   }
 
   async deleteWatch(id: string): Promise<boolean> {
     const existed = this.memWatches.delete(id);
-    if (this.watchTable) {
-      await this.watchTable.delete(id);
-    } else if (existed) {
-      this.persistFallbackFile();
-    }
     if (existed) {
+      this.persistToDisk();
       this.emitChange();
     }
     return existed;
@@ -293,25 +345,16 @@ export class AutopilotStore {
   async appendTimeline(entry: TimelineEntry): Promise<TimelineEntry> {
     const parsed = TimelineEntrySchema.parse(entry);
     this.memTimeline.set(parsed.id, parsed);
-    if (this.timelineTable) {
-      await this.timelineTable.put(parsed.id, parsed);
-    }
 
-    // Prune oldest entries beyond cap
     if (this.memTimeline.size > MAX_TIMELINE_ENTRIES) {
       const sorted = Array.from(this.memTimeline.values()).sort((a, b) => b.timestampMs - a.timestampMs);
       const toDelete = sorted.slice(MAX_TIMELINE_ENTRIES).map((e) => e.id);
       for (const id of toDelete) {
         this.memTimeline.delete(id);
       }
-      if (this.timelineTable && toDelete.length > 0) {
-        await this.timelineTable.deleteMany(toDelete);
-      }
     }
 
-    if (!this.timelineTable) {
-      this.persistFallbackFile();
-    }
+    this.persistToDisk();
     this.emitChange();
     return parsed;
   }

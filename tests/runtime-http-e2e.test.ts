@@ -109,7 +109,11 @@ test('AutopilotRuntime end-to-end simulation: HTTP cockpit API, master tools, sl
     effect: () => () => {},
   };
 
-  const runtime = createAutopilotRuntime(ctx, { autoConnectWs: false });
+  const runtime = createAutopilotRuntime(ctx, {
+    autoConnectWs: false,
+    persistFilePath: null,
+    wakeupOnStartup: false,
+  });
   await runtime.start();
 
   const call = createHttpCall((req, res) => runtime.remote.handleRequest(req, res));
