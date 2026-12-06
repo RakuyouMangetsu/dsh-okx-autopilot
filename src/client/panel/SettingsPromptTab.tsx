@@ -173,13 +173,13 @@ export const SettingsPromptTab: React.FC<SettingsPromptTabProps> = ({ state, onR
           实际解析路径：<code>{state.credentials.resolvedPath}</code>
         </div>
         {state.credentials.error && !state.credentials.configured && (
-          <div className="okx-ap-badge-warn" style={{ marginTop: 6, fontSize: 12 }}>
+          <div className="okx-ap-badge-warn okx-ap-feedback">
             {state.credentials.error}
           </div>
         )}
-        {credMessage && <div className="okx-ap-muted" style={{ marginTop: 8 }}>{credMessage}</div>}
+        {credMessage && <div className="okx-ap-muted okx-ap-feedback">{credMessage}</div>}
         {testResult && (
-          <div className={testResult.ok ? 'okx-ap-badge-ok' : 'okx-ap-badge-err'} style={{ marginTop: 8, fontSize: 12 }}>
+          <div className={`${testResult.ok ? 'okx-ap-badge-ok' : 'okx-ap-badge-err'} okx-ap-feedback`}>
             {testResult.message} ({testResult.latencyMs}ms)
             {testResult.ok && ` · 总权益 ${testResult.totalEqUsdt?.toFixed(2)} USDT · 持仓 ${testResult.positionsCount} · 挂单 ${testResult.openOrdersCount}`}
           </div>
@@ -258,7 +258,7 @@ export const SettingsPromptTab: React.FC<SettingsPromptTabProps> = ({ state, onR
             <label>常驻 Public WS 关注标的（逗号分隔）</label>
             <input className="okx-ap-input" value={watchedText} onChange={(e) => setWatchedText(e.target.value)} />
           </div>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, paddingBottom: 6 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, paddingBottom: 6 }}>
             <input type="checkbox" checked={resetOnTurn} onChange={(e) => setResetOnTurn(e.target.checked)} />
             主 Agent 活跃工作结束后自动顺延下次定时巡检
           </label>

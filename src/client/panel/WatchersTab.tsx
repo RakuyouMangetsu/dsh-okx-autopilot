@@ -241,7 +241,7 @@ export const WatchersTab: React.FC<WatchersTabProps> = ({ watches, onRefresh }) 
         </div>
 
         {errMsg && (
-          <div className="okx-ap-badge-err" style={{ marginTop: 8, fontSize: 12 }}>
+          <div className="okx-ap-badge-err okx-ap-feedback">
             {errMsg}
           </div>
         )}

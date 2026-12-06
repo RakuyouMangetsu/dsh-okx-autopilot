@@ -1,16 +1,28 @@
 const STYLE_ELEMENT_ID = 'dsh-okx-autopilot-styles';
 
 export const AUTOPILOT_CSS = `
+.okx-ap-root,
+.okx-ap-dock {
+  --okx-fs-base: var(--dsh-content-font-size, 14px);
+  --okx-fs-xs: calc(var(--okx-fs-base) * 0.85);
+  --okx-fs-sm: calc(var(--okx-fs-base) * 0.93);
+  --okx-fs-md: var(--okx-fs-base);
+  --okx-fs-lg: calc(var(--okx-fs-base) * 1.18);
+  --okx-fs-xl: calc(var(--okx-fs-base) * 1.45);
+  --okx-fs-code: max(calc(var(--dsh-code-font-size, 12px) + 1px), calc(var(--okx-fs-base) * 0.88));
+  font-family: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+  font-size: var(--okx-fs-md);
+  line-height: 1.5;
+  color: var(--dsw-alias-label-primary, #e6edf3);
+}
+
 .okx-ap-root {
   display: flex;
   flex-direction: column;
   height: 100%;
   width: 100%;
   overflow: hidden;
-  background: var(--dsw-alias-bg-base, #0f1115);
-  color: var(--dsw-alias-label-primary, #e6edf3);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 13px;
+  background: var(--dsw-alias-bg-base, #151517);
 }
 
 .okx-ap-topbar {
@@ -19,68 +31,72 @@ export const AUTOPILOT_CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 18px;
-  background: var(--dsw-alias-bg-layer-1, #161b22);
-  border-bottom: 1px solid var(--dsw-alias-border-l1, #2a303c);
+  padding: 14px 20px;
+  background: var(--dsw-alias-bg-layer-1, #232324);
+  border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
 }
 
 .okx-ap-title-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
 
 .okx-ap-title {
-  font-size: 15px;
+  font-size: var(--okx-fs-lg);
   font-weight: 600;
   letter-spacing: 0.2px;
+  color: var(--dsw-alias-label-primary, #e6edf3);
 }
 
 .okx-ap-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
+  gap: 6px;
+  padding: 3px 10px;
   border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  border: 1px solid var(--dsw-alias-border-l1, #2a303c);
-  background: var(--dsw-alias-bg-layer-2, #1f2633);
+  font-size: var(--okx-fs-xs);
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary, #e6edf3);
+  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
+  background: var(--dsw-alias-bg-layer-2, #2c2c2e);
 }
 
 .okx-ap-badge-live {
-  color: var(--dsw-alias-state-error-primary, #f85149);
-  border-color: var(--dsw-alias-state-error-primary, #f85149);
+  color: var(--dsw-alias-state-error-primary, #f25a5a);
+  border-color: var(--dsw-alias-state-error-primary, #f25a5a);
 }
 
 .okx-ap-badge-demo {
-  color: var(--dsw-alias-state-warn-primary, #d29922);
-  border-color: var(--dsw-alias-state-warn-primary, #d29922);
+  color: var(--dsw-alias-state-warn-label, var(--dsw-alias-state-warn-primary, #f59e0b));
+  border-color: var(--dsw-alias-state-warn-primary, #f59e0b);
 }
 
 .okx-ap-badge-ok {
-  color: var(--dsw-alias-state-success-primary, #3fb950);
+  color: var(--dsw-alias-state-success-primary, #22c55e);
 }
 
 .okx-ap-badge-warn {
-  color: var(--dsw-alias-state-warn-primary, #d29922);
+  color: var(--dsw-alias-state-warn-label, var(--dsw-alias-state-warn-primary, #f59e0b));
 }
 
 .okx-ap-badge-err {
-  color: var(--dsw-alias-state-error-primary, #f85149);
+  color: var(--dsw-alias-state-error-primary, #f25a5a);
 }
 
 .okx-ap-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   display: inline-block;
-  background: var(--dsw-alias-state-idle-primary, #7d8590);
+  flex-shrink: 0;
+  background: var(--dsw-alias-state-idle-primary, #8b949e);
 }
 
-.okx-ap-dot-ok { background: var(--dsw-alias-state-success-primary, #3fb950); }
-.okx-ap-dot-warn { background: var(--dsw-alias-state-warn-primary, #d29922); }
-.okx-ap-dot-err { background: var(--dsw-alias-state-error-primary, #f85149); }
+.okx-ap-dot-ok { background: var(--dsw-alias-state-success-primary, #22c55e); }
+.okx-ap-dot-warn { background: var(--dsw-alias-state-warn-primary, #f59e0b); }
+.okx-ap-dot-err { background: var(--dsw-alias-state-error-primary, #f25a5a); }
 
 .okx-ap-status-strip {
   display: flex;
@@ -91,70 +107,100 @@ export const AUTOPILOT_CSS = `
 
 .okx-ap-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .okx-ap-btn {
+  appearance: none;
   cursor: pointer;
-  padding: 5px 11px;
-  border-radius: 6px;
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 13px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  font-family: inherit;
+  font-size: var(--okx-fs-sm);
   font-weight: 500;
-  border: 1px solid var(--dsw-alias-border-l2, #384152);
-  background: var(--dsw-alias-bg-layer-2, #1f2633);
+  line-height: 1.35;
+  border: 1px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.25));
+  background: var(--dsw-alias-button-floating-fill, var(--dsw-alias-bg-layer-2, #2c2c2e));
   color: var(--dsw-alias-label-primary, #e6edf3);
-  transition: opacity 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
 
-.okx-ap-btn:hover { opacity: 0.88; }
-.okx-ap-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.okx-ap-btn:hover:not(:disabled) {
+  background: var(--dsw-alias-button-floating-hover, var(--dsw-alias-interactive-bg-hover-solid, #353638));
+}
+
+.okx-ap-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 
 .okx-ap-btn-primary {
-  background: var(--dsw-alias-brand-primary, #2f81f7);
-  border-color: var(--dsw-alias-brand-primary, #2f81f7);
-  color: #fff;
+  background: var(--dsw-alias-button-primary-fill, var(--dsw-alias-brand-primary, #2f81f7));
+  border-color: var(--dsw-alias-button-primary-fill, var(--dsw-alias-brand-primary, #2f81f7));
+  color: var(--dsw-alias-label-primary-foreground, #ffffff);
+}
+
+.okx-ap-btn-primary:hover:not(:disabled) {
+  background: var(--dsw-alias-button-primary-hover, var(--dsw-alias-button-primary-fill, #2f81f7));
+  opacity: 0.92;
 }
 
 .okx-ap-btn-warn {
-  border-color: var(--dsw-alias-state-warn-primary, #d29922);
-  color: var(--dsw-alias-state-warn-primary, #d29922);
+  border-color: var(--dsw-alias-state-warn-primary, #f59e0b);
+  color: var(--dsw-alias-state-warn-label, var(--dsw-alias-state-warn-primary, #f59e0b));
+  background: var(--dsw-alias-button-floating-fill, transparent);
 }
 
 .okx-ap-btn-danger {
-  border-color: var(--dsw-alias-state-error-primary, #f85149);
-  color: var(--dsw-alias-state-error-primary, #f85149);
+  border-color: var(--dsw-alias-state-error-primary, #f25a5a);
+  color: var(--dsw-alias-state-error-primary, #f25a5a);
+  background: var(--dsw-alias-button-floating-fill, transparent);
 }
 
 .okx-ap-tabs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 0 18px;
-  background: var(--dsw-alias-bg-layer-1, #161b22);
-  border-bottom: 1px solid var(--dsw-alias-border-l1, #2a303c);
+  gap: 6px;
+  padding: 0 20px;
+  background: var(--dsw-alias-bg-layer-1, #232324);
+  border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
 }
 
 .okx-ap-tab {
+  appearance: none;
   cursor: pointer;
-  padding: 10px 14px;
-  font-size: 13px;
+  padding: 11px 16px;
+  font-family: inherit;
+  font-size: var(--okx-fs-md);
   font-weight: 500;
-  color: var(--dsw-alias-label-secondary, #8b949e);
+  color: var(--dsw-alias-label-secondary, #979da6);
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.okx-ap-tab:hover {
+  color: var(--dsw-alias-label-primary, #e6edf3);
 }
 
 .okx-ap-tab-active {
   color: var(--dsw-alias-label-primary, #e6edf3);
-  border-bottom-color: var(--dsw-alias-brand-primary, #2f81f7);
+  border-bottom-color: var(--dsw-alias-button-info-fill, var(--dsw-alias-brand-primary, #4176e6));
+  font-weight: 600;
 }
 
 .okx-ap-body {
   flex: 1;
   overflow-y: auto;
-  padding: 16px 18px 28px;
+  padding: 18px 20px 32px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -162,74 +208,88 @@ export const AUTOPILOT_CSS = `
 
 .okx-ap-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 12px;
 }
 
 .okx-ap-card {
-  background: var(--dsw-alias-bg-layer-1, #161b22);
-  border: 1px solid var(--dsw-alias-border-l1, #2a303c);
-  border-radius: 8px;
-  padding: 12px 14px;
+  background: var(--dsw-alias-card-fill, var(--dsw-alias-bg-layer-1, #212123));
+  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
+  border-radius: var(--dsw-radius-md, 12px);
+  padding: 14px 16px;
 }
 
 .okx-ap-card-label {
-  font-size: 11px;
-  color: var(--dsw-alias-label-secondary, #8b949e);
+  font-size: var(--okx-fs-xs);
+  color: var(--dsw-alias-label-secondary, #979da6);
   margin-bottom: 6px;
 }
 
 .okx-ap-card-val {
-  font-size: 18px;
+  font-size: var(--okx-fs-xl);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary, #e6edf3);
 }
 
 .okx-ap-section-title {
-  font-size: 13px;
+  font-size: var(--okx-fs-md);
   font-weight: 600;
-  margin: 0 0 10px;
+  margin: 0 0 12px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  color: var(--dsw-alias-label-primary, #e6edf3);
 }
 
 .okx-ap-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--okx-fs-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .okx-ap-table th,
 .okx-ap-table td {
   text-align: left;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1, #2a303c);
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.1));
 }
 
 .okx-ap-table th {
-  color: var(--dsw-alias-label-secondary, #8b949e);
+  color: var(--dsw-alias-label-secondary, #979da6);
   font-weight: 500;
-  font-size: 11px;
+  font-size: var(--okx-fs-xs);
 }
 
 .okx-ap-input,
 .okx-ap-select,
 .okx-ap-textarea {
-  background: var(--dsw-alias-bg-layer-2, #1f2633);
-  border: 1px solid var(--dsw-alias-border-l2, #384152);
+  background: var(--dsw-alias-bg-layer-2, #2c2c2e);
+  border: 1px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.28));
   color: var(--dsw-alias-label-primary, #e6edf3);
-  border-radius: 6px;
-  padding: 6px 9px;
-  font-size: 12px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  padding: 7px 10px;
+  font-family: inherit;
+  font-size: var(--okx-fs-sm);
+  line-height: 1.4;
   box-sizing: border-box;
+}
+
+.okx-ap-input:focus,
+.okx-ap-select:focus,
+.okx-ap-textarea:focus {
+  outline: none;
+  border-color: var(--dsw-alias-button-info-fill, var(--dsw-alias-border-selected, #4176e6));
 }
 
 .okx-ap-textarea {
   width: 100%;
-  min-height: 110px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  min-height: 120px;
+  font-family: var(--ds-font-family-code, Consolas, monospace);
+  font-size: var(--okx-fs-code);
   resize: vertical;
 }
 
@@ -243,18 +303,23 @@ export const AUTOPILOT_CSS = `
 .okx-ap-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-width: 120px;
+  gap: 5px;
+  min-width: 130px;
 }
 
 .okx-ap-field label {
-  font-size: 11px;
-  color: var(--dsw-alias-label-secondary, #8b949e);
+  font-size: var(--okx-fs-xs);
+  color: var(--dsw-alias-label-secondary, #979da6);
 }
 
 .okx-ap-muted {
-  color: var(--dsw-alias-label-secondary, #8b949e);
-  font-size: 12px;
+  color: var(--dsw-alias-label-secondary, #979da6);
+  font-size: var(--okx-fs-sm);
+}
+
+.okx-ap-feedback {
+  margin-top: 8px;
+  font-size: var(--okx-fs-sm);
 }
 
 .okx-ap-dock {
@@ -262,13 +327,12 @@ export const AUTOPILOT_CSS = `
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-layer-1, #161b22);
-  border: 1px solid var(--dsw-alias-border-l1, #2a303c);
-  font-size: 12px;
-  color: var(--dsw-alias-label-primary, #e6edf3);
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: var(--dsw-alias-card-fill, var(--dsw-alias-bg-layer-1, #232324));
+  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
+  font-size: var(--okx-fs-sm);
 }
 
 .okx-ap-dock-left,
@@ -280,30 +344,31 @@ export const AUTOPILOT_CSS = `
 }
 
 .okx-ap-bar {
-  height: 5px;
+  height: 6px;
   border-radius: 999px;
-  background: var(--dsw-alias-bg-layer-2, #1f2633);
+  background: var(--dsw-alias-bg-layer-3, #353638);
   overflow: hidden;
   width: 96px;
 }
 
 .okx-ap-bar-fill {
   height: 100%;
-  background: var(--dsw-alias-brand-primary, #2f81f7);
+  background: var(--dsw-alias-button-info-fill, #4176e6);
   transition: width 0.25s ease;
 }
 
 .okx-ap-pre {
-  background: var(--dsw-alias-bg-base, #0f1115);
-  border: 1px solid var(--dsw-alias-border-l1, #2a303c);
-  border-radius: 6px;
-  padding: 10px 12px;
-  max-height: 280px;
+  background: var(--dsw-alias-markdown-code-block, var(--dsw-alias-bg-base, #151517));
+  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
+  border-radius: var(--dsw-radius-sm, 8px);
+  padding: 12px 14px;
+  max-height: 320px;
   overflow: auto;
   white-space: pre-wrap;
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--dsw-alias-label-secondary, #8b949e);
+  font-family: var(--ds-font-family-code, Consolas, monospace);
+  font-size: var(--okx-fs-code);
+  line-height: 1.55;
+  color: var(--dsw-alias-label-secondary, #979da6);
 }
 `;
 
@@ -313,9 +378,9 @@ export function mountAutopilotStyles(): () => void {
   if (!el) {
     el = document.createElement('style');
     el.id = STYLE_ELEMENT_ID;
-    el.textContent = AUTOPILOT_CSS;
     document.head.appendChild(el);
   }
+  el.textContent = AUTOPILOT_CSS;
   return () => {
     const existing = document.getElementById(STYLE_ELEMENT_ID);
     if (existing) existing.remove();

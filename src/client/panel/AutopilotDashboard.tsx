@@ -71,8 +71,8 @@ export const AutopilotDashboard: React.FC<AutopilotDashboardProps> = ({ onOpenMa
     pressureRatio >= state.compaction.criticalThreshold
       ? 'var(--dsw-alias-state-error-primary, #f85149)'
       : pressureRatio >= state.compaction.warnThreshold
-        ? 'var(--dsw-alias-state-warn-primary, #d29922)'
-        : 'var(--dsw-alias-brand-primary, #2f81f7)';
+        ? 'var(--dsw-alias-state-warn-primary, #f59e0b)'
+        : 'var(--dsw-alias-button-info-fill, #4176e6)';
 
   const activeWatchCount = state.watches.filter((w) => w.enabled).length;
 
