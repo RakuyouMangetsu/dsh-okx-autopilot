@@ -75,7 +75,7 @@ export class EventDispatcher {
       void this.recordTimeline({
         kind: 'watch_triggered',
         severity: 'info',
-        title: `哨兵触发已忽略（自动唤醒已暂停）`,
+        title: `事件触发已忽略（自动唤醒已暂停）`,
         detail: `${event.summary} | 备忘: ${event.note}`,
         deliveryMode: 'skipped',
       });
@@ -110,8 +110,8 @@ export class EventDispatcher {
 
     const title =
       batch.length === 1
-        ? `哨兵触发: ${batch[0]!.summary}`
-        : `聚合触发 ${batch.length} 条哨兵事件 (${hasUrgent ? '含紧急' : '常规'})`;
+        ? `事件触发: ${batch[0]!.summary}`
+        : `聚合触发 ${batch.length} 条事件条件 (${hasUrgent ? '含紧急' : '常规'})`;
     const detail = batch.map((e) => `[${e.priority.toUpperCase()}] ${e.summary}`).join(' ; ');
 
     return this.dispatchDirect({
@@ -263,24 +263,18 @@ function formatCoalescedWatchPrompt(events: readonly TriggeredWatchEvent[], nowM
   const iso = new Date(nowMs).toISOString();
   const urgent = events.some((e) => e.priority === 'urgent');
   const header = urgent
-    ? `[OKX Autopilot 紧急事务提醒 | ${iso}]`
-    : `[OKX Autopilot 常规事务提醒 | ${iso}]`;
+    ? `[OKX Autopilot 紧急事件触发 | ${iso}]`
+    : `[OKX Autopilot 事件触发 | ${iso}]`;
 
-  const lines: string[] = [header, `共触发 ${events.length} 条预设哨兵条件：`];
+  const lines: string[] = [header, `共触发 ${events.length} 条预设事件条件：`];
   for (let i = 0; i < events.length; i++) {
     const ev = events[i]!;
     lines.push(
-      `${i + 1}. [${ev.priority.toUpperCase()}][${ev.category}] ${ev.summary} (watchId=${ev.watchId})`,
+      `${i + 1}. [${ev.priority.toUpperCase()}][${ev.category}] ${ev.summary} (id=${ev.watchId})`,
       `   - 实时快照: ${ev.snapshotText}`,
-      `   - 预设处置备忘: ${ev.note}`,
+      `   - 预设备忘: ${ev.note}`,
     );
   }
-  lines.push(
-    '',
-    '请结合当前实盘状态（必要时调用 OKX MCP 核查最新持仓与挂单委托）立即评估：',
-    '1. 若为挂单成交或止损触发，请第一时间核对剩余仓位是否已具备交易所端止盈止损保护；',
-    '2. 若正在执行其他计划且收到紧急插队提醒，请重新校验原计划是否仍然有效；',
-    '3. 处理完毕准备休眠前，记得清理过期哨兵并按需调整巡检间隔。',
-  );
+  lines.push('', '请结合最新行情、持仓与挂单自主判断并处理。');
   return lines.join('\n');
 }

@@ -128,7 +128,7 @@ test('ConditionWatcher + EventDispatcher route idle->wakeup, running+urgent->ste
     assert.equal(outcome1.mode, 'wakeup');
     assert.equal(env.sentPrompts.length, 1);
     assert.equal(env.sentPrompts[0]!.mode, 'queue');
-    assert.ok(env.sentPrompts[0]!.content[0]!.text.includes('共触发 1 条预设哨兵条件'));
+    assert.ok(env.sentPrompts[0]!.content[0]!.text.includes('共触发 1 条预设事件条件'));
     // Once rule auto-disabled
     assert.equal(store.getWatch(priceRule.id)?.enabled, false);
 
@@ -186,7 +186,7 @@ test('ConditionWatcher + EventDispatcher route idle->wakeup, running+urgent->ste
     assert.equal(outcomeBurst.mode, 'steer');
     assert.equal(env.sentPrompts.length, 3);
     assert.equal(env.sentPrompts[2]!.mode, 'steer');
-    assert.ok(env.sentPrompts[2]!.content[0]!.text.includes('共触发 2 条预设哨兵条件'));
+    assert.ok(env.sentPrompts[2]!.content[0]!.text.includes('共触发 2 条预设事件条件'));
 
     // 4. Scheduled reminder fires when clock reaches triggerAtMs
     await watcher.addWatch(
