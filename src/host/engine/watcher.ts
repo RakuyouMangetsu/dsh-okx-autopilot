@@ -17,6 +17,8 @@ import type { EventDispatcher, TriggeredWatchEvent } from './dispatcher.js';
 export class ConditionWatcher {
   private unsubscribeMirror: (() => void) | null = null;
   private scheduleTimer: ReturnType<typeof setInterval> | null = null;
+  private firedOnceLock = new Set<string>();
+  private lastFiredLock = new Map<string, number>();
   private readonly nowFn: () => number;
   private readonly onInstrumentsChanged?: () => void;
 
@@ -113,12 +115,17 @@ export class ConditionWatcher {
       updatedAtMs: this.nowFn(),
     };
 
+    if (updated.enabled) {
+      this.firedOnceLock.delete(updated.id);
+    }
     const saved = await this.store.putWatch(updated);
     this.onInstrumentsChanged?.();
     return saved;
   }
 
   async removeWatch(id: string): Promise<boolean> {
+    this.firedOnceLock.delete(id);
+    this.lastFiredLock.delete(id);
     const removed = await this.store.deleteWatch(id);
     if (removed) {
       this.onInstrumentsChanged?.();
@@ -191,15 +198,14 @@ export class ConditionWatcher {
   }
 
   private canFire(rule: WatchRule, nowMs: number): boolean {
-    if (rule.repeatMode === 'once' && rule.triggerCount > 0) {
+    if (rule.repeatMode === 'once' && (rule.triggerCount > 0 || this.firedOnceLock.has(rule.id))) {
       return false;
     }
-    if (
-      rule.repeatMode === 'cooldown' &&
-      rule.lastTriggeredAtMs !== undefined &&
-      rule.cooldownSeconds !== undefined
-    ) {
-      return nowMs - rule.lastTriggeredAtMs >= rule.cooldownSeconds * 1000;
+    if (rule.repeatMode === 'cooldown' && rule.cooldownSeconds !== undefined) {
+      const lastMs = this.lastFiredLock.get(rule.id) ?? rule.lastTriggeredAtMs;
+      if (lastMs !== undefined) {
+        return nowMs - lastMs >= rule.cooldownSeconds * 1000;
+      }
     }
     return true;
   }
@@ -210,14 +216,11 @@ export class ConditionWatcher {
     snapshotText: string,
     nowMs: number,
   ): Promise<void> {
-    const nextEnabled = rule.repeatMode === 'once' ? false : rule.enabled;
-    await this.store.putWatch({
-      ...rule,
-      enabled: nextEnabled,
-      lastTriggeredAtMs: nowMs,
-      triggerCount: rule.triggerCount + 1,
-      updatedAtMs: nowMs,
-    });
+    // Synchronously lock state before async persistence to prevent double-firing on rapid WS ticks
+    if (rule.repeatMode === 'once') {
+      this.firedOnceLock.add(rule.id);
+    }
+    this.lastFiredLock.set(rule.id, nowMs);
 
     const triggered: TriggeredWatchEvent = {
       watchId: rule.id,
@@ -229,6 +232,15 @@ export class ConditionWatcher {
       triggeredAtMs: nowMs,
     };
     this.dispatcher.enqueueWatchEvent(triggered);
+
+    const nextEnabled = rule.repeatMode === 'once' ? false : rule.enabled;
+    await this.store.putWatch({
+      ...rule,
+      enabled: nextEnabled,
+      lastTriggeredAtMs: nowMs,
+      triggerCount: rule.triggerCount + 1,
+      updatedAtMs: nowMs,
+    });
   }
 
   private matchCondition(
