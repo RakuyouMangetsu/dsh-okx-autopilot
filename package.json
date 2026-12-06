@@ -31,7 +31,7 @@
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
     "test": "node --test dist-test/tests/*.test.js",
-    "check": "pnpm run typecheck && pnpm run build && pnpm run test"
+    "check": "tsc --noEmit && node scripts/build.mjs && node --test dist-test/tests/*.test.js"
   },
   "dependencies": {
     "zod": "^3.24.2"
