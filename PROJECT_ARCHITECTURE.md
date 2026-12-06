@@ -15,7 +15,7 @@
 
 1. **凭证与调用物理隔离**：
    * **OKX MCP 仅由 Agent 调用**：插件 Host 层永远不主动调用任何 OKX MCP 工具。
-   * **插件侧使用独立 OKX 只读 API Key**：托管于 DSH `ctx.credentials`，仅用于建立 Public / Private / Business WebSocket 订阅及断线冷启动只读 REST 对齐，插件永不发起任何下单、撤单、改单或划转请求。
+   * **插件侧使用独立只读令牌文件**：用户自行编辑本地独立 JSON 文件（默认 `~/.okx-autopilot/okx-readonly.credentials.json`，支持面板自定义路径或 `OKX_AUTOPILOT_CREDENTIALS_FILE` 环境变量覆盖；仓库提供 `okx-readonly.credentials.example.json` 模板且 `.gitignore` 自动忽略真实密钥文件）。插件按需热读取该文件，仅用于建立 Public / Private / Business WebSocket 订阅及断线冷启动只读 REST 对齐，永不经网页传明文密钥、永不发起任何下单/撤单/划转请求。
 2. **全局单一主交易 Session + 并行只读子 Agent**：
    * 全局仅绑定一个专属主交易 Session（`masterSessionId`），避免多会话抢单、风控口径分裂与重复唤醒。
    * 主 Agent 可派生子 Agent（Subagents）并行处理行情、技术指标、宏观新闻、情绪与聪明钱情报；插件通过 DSH 作用域机制**物理屏蔽子 Agent 的所有 OKX 写操作与调度修改工具**，确保**实盘下单权唯一收口在主 Agent**。
@@ -75,7 +75,7 @@
 
 | 层级 | DSH 原生能力 | 在本插件中的用途 |
 | :--- | :--- | :--- |
-| **Host 凭证** | `ctx.credentials` | 安全存储与读取独立的 OKX 只读 API Key / Secret / Passphrase |
+| **Host 凭证** | 独立只读令牌文件（可选 fallback `ctx.credentials`/env） | 热读取用户自行编辑的 `~/.okx-autopilot/okx-readonly.credentials.json`（含 `apiKey` / `secretKey` / `passphrase`），支持一键生成空白模板与热重载 |
 | **Host 持久化** | `ctx.storageDomain` | 持久化主 Session 绑定、心跳配置与当前间隔、哨兵规则、压缩计划、事件时间线 |
 | **Host 会话与投递** | `ctx.agents` / `ctx.sessionController` | 监听 `agent/status` 判断 `idle`/`running`；通过 `sessionController.prompt({ mode: 'steer' \| 'queue' })` 唤醒冷/空闲主 Agent 或异步插入消息 |
 | **Host 权限隔离** | `agent/created` + `ctx.tools.restrict` | 识别主交易 Session 派生的子 Agent（`session.header.origin === 'subagent'`），屏蔽其全部 OKX 写工具与插件调度写工具 |
