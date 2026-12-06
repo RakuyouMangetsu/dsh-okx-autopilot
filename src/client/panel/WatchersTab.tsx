@@ -268,54 +268,62 @@ export const WatchersTab: React.FC<WatchersTabProps> = ({ watches, onRefresh }) 
         {visible.length === 0 ? (
           <div className="okx-ap-muted">暂无哨兵规则。主 Agent 可通过 autopilot_watch_add 自动创建，或由你在上方添加。</div>
         ) : (
-          <table className="okx-ap-table">
-            <thead>
-              <tr>
-                <th>状态 / 来源</th>
-                <th>类别 / 条件</th>
-                <th>优先级</th>
-                <th>模式 / 触发次数</th>
-                <th>处置备忘</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((w) => (
-                <tr key={w.id} style={{ opacity: w.enabled ? 1 : 0.55 }}>
-                  <td>
-                    <span className={`okx-ap-badge ${w.enabled ? 'okx-ap-badge-ok' : ''}`}>
-                      {w.enabled ? '监听中' : '已停用'}
-                    </span>
-                    <div className="okx-ap-muted">{w.source === 'agent' ? 'Agent' : '人工'}</div>
-                  </td>
-                  <td>
-                    <strong>{w.category}</strong>
-                    <div className="okx-ap-muted">{JSON.stringify(w.condition)}</div>
-                  </td>
-                  <td>
-                    <span className={`okx-ap-badge ${w.priority === 'urgent' ? 'okx-ap-badge-err' : ''}`}>
-                      {w.priority === 'urgent' ? 'Steer' : 'Queue'}
-                    </span>
-                  </td>
-                  <td>
-                    {w.repeatMode === 'once' ? '单次' : `冷却 ${w.cooldownSeconds ?? 0}s`}
-                    <div className="okx-ap-muted">已触发 {w.triggerCount} 次</div>
-                  </td>
-                  <td>{w.note}</td>
-                  <td>
-                    <div className="okx-ap-controls">
-                      <button type="button" className="okx-ap-btn" onClick={() => void handleToggle(w)}>
-                        {w.enabled ? '停用' : '启用'}
-                      </button>
-                      <button type="button" className="okx-ap-btn okx-ap-btn-danger" onClick={() => void handleDelete(w.id)}>
-                        删除
-                      </button>
-                    </div>
-                  </td>
+          <div className="okx-ap-table-wrap">
+            <table className="okx-ap-table">
+              <thead>
+                <tr>
+                  <th>状态 / 来源</th>
+                  <th>类别 / 条件</th>
+                  <th>优先级</th>
+                  <th>模式 / 触发次数</th>
+                  <th>处置备忘</th>
+                  <th>操作</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {visible.map((w) => (
+                  <tr key={w.id} style={{ opacity: w.enabled ? 1 : 0.55 }}>
+                    <td className="okx-ap-nowrap">
+                      <div>
+                        <span className={`okx-ap-badge ${w.enabled ? 'okx-ap-badge-ok' : ''}`}>
+                          {w.enabled ? '监听中' : '已停用'}
+                        </span>
+                      </div>
+                      <div className="okx-ap-muted" style={{ marginTop: 4 }}>
+                        {w.source === 'agent' ? 'Agent' : '人工'}
+                      </div>
+                    </td>
+                    <td className="okx-ap-break" style={{ minWidth: 200 }}>
+                      <strong>{w.category}</strong>
+                      <div className="okx-ap-muted okx-ap-mono okx-ap-break">{JSON.stringify(w.condition)}</div>
+                    </td>
+                    <td className="okx-ap-nowrap">
+                      <span className={`okx-ap-badge ${w.priority === 'urgent' ? 'okx-ap-badge-err' : ''}`}>
+                        {w.priority === 'urgent' ? 'Steer' : 'Queue'}
+                      </span>
+                    </td>
+                    <td className="okx-ap-nowrap">
+                      <div>{w.repeatMode === 'once' ? '单次' : `冷却 ${w.cooldownSeconds ?? 0}s`}</div>
+                      <div className="okx-ap-muted">已触发 {w.triggerCount} 次</div>
+                    </td>
+                    <td className="okx-ap-break" style={{ minWidth: 180 }}>
+                      {w.note}
+                    </td>
+                    <td className="okx-ap-nowrap">
+                      <div className="okx-ap-controls" style={{ flexWrap: 'nowrap' }}>
+                        <button type="button" className="okx-ap-btn" onClick={() => void handleToggle(w)}>
+                          {w.enabled ? '停用' : '启用'}
+                        </button>
+                        <button type="button" className="okx-ap-btn okx-ap-btn-danger" onClick={() => void handleDelete(w.id)}>
+                          删除
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </>

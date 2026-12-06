@@ -90,7 +90,8 @@ export const LivePortfolioTab: React.FC<LivePortfolioTabProps> = ({ okx }) => {
         {okx.positions.length === 0 ? (
           <div className="okx-ap-muted">当前无持仓。</div>
         ) : (
-          <table className="okx-ap-table">
+          <div className="okx-ap-table-wrap">
+            <table className="okx-ap-table">
             <thead>
               <tr>
                 <th>标的</th>
@@ -152,6 +153,7 @@ export const LivePortfolioTab: React.FC<LivePortfolioTabProps> = ({ okx }) => {
               })}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 
@@ -161,7 +163,8 @@ export const LivePortfolioTab: React.FC<LivePortfolioTabProps> = ({ okx }) => {
         {okx.openOrders.length === 0 ? (
           <div className="okx-ap-muted">当前无未成交普通挂单。</div>
         ) : (
-          <table className="okx-ap-table">
+          <div className="okx-ap-table-wrap">
+            <table className="okx-ap-table">
             <thead>
               <tr>
                 <th>标的</th>
@@ -194,6 +197,7 @@ export const LivePortfolioTab: React.FC<LivePortfolioTabProps> = ({ okx }) => {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 
@@ -203,7 +207,8 @@ export const LivePortfolioTab: React.FC<LivePortfolioTabProps> = ({ okx }) => {
         {okx.algoOrders.length === 0 ? (
           <div className="okx-ap-muted">当前无活跃条件/止盈止损算法单。</div>
         ) : (
-          <table className="okx-ap-table">
+          <div className="okx-ap-table-wrap">
+            <table className="okx-ap-table">
             <thead>
               <tr>
                 <th>标的</th>
@@ -242,6 +247,7 @@ export const LivePortfolioTab: React.FC<LivePortfolioTabProps> = ({ okx }) => {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </>

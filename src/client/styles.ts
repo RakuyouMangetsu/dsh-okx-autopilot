@@ -58,6 +58,8 @@ export const AUTOPILOT_CSS = `
   border-radius: 999px;
   font-size: var(--okx-fs-xs);
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--dsw-alias-label-primary, #e6edf3);
   border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
   background: var(--dsw-alias-bg-layer-2, #2c2c2e);
@@ -125,6 +127,8 @@ export const AUTOPILOT_CSS = `
   font-size: var(--okx-fs-sm);
   font-weight: 500;
   line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
   border: 1px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.25));
   background: var(--dsw-alias-button-floating-fill, var(--dsw-alias-bg-layer-2, #2c2c2e));
   color: var(--dsw-alias-label-primary, #e6edf3);
@@ -244,6 +248,11 @@ export const AUTOPILOT_CSS = `
   color: var(--dsw-alias-label-primary, #e6edf3);
 }
 
+.okx-ap-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
 .okx-ap-table {
   width: 100%;
   border-collapse: collapse;
@@ -255,6 +264,7 @@ export const AUTOPILOT_CSS = `
 .okx-ap-table td {
   text-align: left;
   padding: 7px 9px;
+  vertical-align: top;
   border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.1));
 }
 
@@ -262,6 +272,16 @@ export const AUTOPILOT_CSS = `
   color: var(--dsw-alias-label-secondary, #979da6);
   font-weight: 500;
   font-size: var(--okx-fs-xs);
+  white-space: nowrap;
+}
+
+.okx-ap-nowrap {
+  white-space: nowrap;
+}
+
+.okx-ap-break {
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .okx-ap-input,
