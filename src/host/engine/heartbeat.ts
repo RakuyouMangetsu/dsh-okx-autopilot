@@ -75,14 +75,22 @@ export class AdaptiveHeartbeat {
   }
 
   /**
-   * Called when the master trading agent finishes an active turn.
-   * Resets next heartbeat countdown when `resetTimerOnActiveTurn` is enabled.
+   * Called on any master session message/activity (human prompt, alert wakeup,
+   * or turn completion) to immediately reset the heartbeat countdown when
+   * `resetTimerOnActiveTurn` is enabled.
    */
-  onMasterTurnCompleted(): void {
+  onMasterActivity(): void {
     const config = this.store.getConfig();
-    if (config.resetTimerOnActiveTurn && this.started && config.enabled && !config.paused) {
+    if (config.resetTimerOnActiveTurn && this.started && config.enabled && !config.paused && config.masterSessionId) {
       this.reschedule();
     }
+  }
+
+  /**
+   * Called when the master trading agent finishes an active turn.
+   */
+  onMasterTurnCompleted(): void {
+    this.onMasterActivity();
   }
 
   /**
@@ -238,26 +246,19 @@ export class AdaptiveHeartbeat {
 
     if (snap.account) {
       lines.push(
-        `只读镜像摘要: 总权益=${snap.account.totalEqUsdt.toFixed(2)} USDT | 可用=${snap.account.availEqUsdt.toFixed(2)} USDT | 未实现盈亏=${snap.account.uplUsdt.toFixed(2)} USDT | 持仓=${snap.positions.length} | 普通挂单=${snap.openOrders.length} | 算法单=${snap.algoOrders.length} | 活跃哨兵=${activeWatches.length}`,
+        `只读镜像: 总权益=${snap.account.totalEqUsdt.toFixed(2)} USDT | 可用=${snap.account.availEqUsdt.toFixed(2)} USDT | 浮盈=${snap.account.uplUsdt.toFixed(2)} USDT | 持仓=${snap.positions.length} | 普通挂单=${snap.openOrders.length} | 算法单=${snap.algoOrders.length} | 活跃事件触发=${activeWatches.length}`,
       );
     } else {
-      lines.push(`只读镜像摘要: 暂未同步账户数据（环境=${snap.environment}，凭证=${snap.credentialsConfigured ? '已配置' : '未配置'}）`);
+      lines.push(`只读镜像: 暂未同步账户数据（环境=${snap.environment}，凭证=${snap.credentialsConfigured ? '已配置' : '未配置'}）`);
     }
 
     if (unprotected.length > 0) {
       lines.push(
-        `⚠️ 裸仓提示（未检测到足额交易所端止损算法单）: ${unprotected.map((p) => `${p.instId}(${p.posSide} pos=${p.pos}, tpSl=${p.tpSlStatus})`).join(', ')}`,
+        `⚠️ 未检测到足额交易所止损单的持仓: ${unprotected.map((p) => `${p.instId}(${p.posSide} pos=${p.pos}, tpSl=${p.tpSlStatus})`).join(', ')}`,
       );
     }
 
-    lines.push(
-      '',
-      '请按主交易员 SOP 执行本轮巡检：',
-      '1. 通过 OKX MCP 核验最新账户权益、持仓与所有挂单/止盈止损算法单的有效性；',
-      '2. 必要时派生只读子 Agent 并行分析关键标的盘面（多周期 K 线/指标/资金费率/OI/宏观新闻/聪明钱），最终由你统一决策；',
-      '3. 如需建仓或调仓，优先使用精确限价单（limit / post_only）或条件单（trigger / oco / conditional / move_order_stop），确保离线状态下账户处于完整保护之中；',
-      '4. 根据最新波动率与持仓情况，按需调用 autopilot_set_interval 调整下次巡检间隔，并维护好配套的事务哨兵提醒。',
-    );
+    lines.push('', '请检查当前行情、持仓与挂单委托，自主决定后续操作、巡检间隔及事件触发条件。');
     return lines.join('\n');
   }
 

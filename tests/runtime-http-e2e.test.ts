@@ -240,6 +240,36 @@ test('AutopilotRuntime end-to-end simulation: HTTP cockpit API, master tools, sl
   assert.equal(nowOut.kind, 'success');
   assert.equal(prompts.length, 1);
 
+  // 7b. Test human message resets heartbeat countdown immediately
+  const beforeTick = runtime.heartbeat.getStatus().nextTickAtMs;
+  await new Promise((r) => setTimeout(r, 20));
+  for (const fn of listeners.get('agent/inbox/inserted') ?? []) {
+    fn({ agent: masterAgent });
+  }
+  const afterTick = runtime.heartbeat.getStatus().nextTickAtMs;
+  assert.ok(beforeTick !== null && afterTick !== null && afterTick > beforeTick);
+
+  // 7c. Test Safe Stop button endpoint: pauses wakeup, clears all event triggers, sends urgent cancel-entry-keep-TPSL prompt
+  await call('POST', API_ROUTES.watches, {
+    category: 'price',
+    condition: { kind: 'price_gte', instId: 'BTC-USDT-SWAP', priceField: 'last', threshold: 99999 },
+    priority: 'normal',
+    repeatMode: 'once',
+    note: 'Should be cleared by safeStop',
+  });
+  assert.equal(runtime.watcher.listWatches().length, 1);
+  const stopRes = await call('POST', API_ROUTES.safeStop, {});
+  assert.equal(stopRes.statusCode, 200);
+  assert.equal(stopRes.json.data.paused, true);
+  assert.equal(stopRes.json.data.clearedWatchesCount, 1);
+  assert.equal(stopRes.json.data.delivered, true);
+  assert.equal(runtime.watcher.listWatches().length, 0);
+  assert.equal(runtime.store.getConfig().paused, true);
+  const lastPrompt = prompts[prompts.length - 1] as { content: Array<{ text: string }> };
+  assert.ok(lastPrompt.content[0]!.text.includes('撤销所有尚未成交的建仓'));
+  assert.ok(lastPrompt.content[0]!.text.includes('保留所有针对现有持仓的止盈止损'));
+  assert.ok(lastPrompt.content[0]!.text.includes('不要平仓'));
+
   // 8. Archiving master session auto-pauses autopilot
   for (const fn of listeners.get('workspace/session-archived') ?? []) {
     fn({ sessionId: masterAgent.id });

@@ -1,4 +1,5 @@
 import type { HostContext } from '../shared/dsh-contracts.js';
+import type { SafeStopResult } from '../shared/protocol.js';
 import type { AutopilotDashboardState } from '../shared/types.js';
 import { registerAutopilotCommands } from './agent/commands.js';
 import { buildLiveAutopilotContext, loadBuiltInMasterPrompt } from './agent/prompts.js';
@@ -94,6 +95,9 @@ export class AutopilotRuntime {
       onMasterStatusChanged: () => {
         this.remote.scheduleBroadcast();
       },
+      onMasterActivity: () => {
+        this.heartbeat.onMasterActivity();
+      },
       onMasterBecameIdle: async (agent) => {
         this.heartbeat.onMasterTurnCompleted();
         await this.compaction.onMasterIdle(agent);
@@ -148,6 +152,7 @@ export class AutopilotRuntime {
       onConfigUpdated: () => this.handleConfigUpdated(),
       onCredentialsUpdated: () => this.handleCredentialsUpdated(),
       onPauseChanged: (paused) => this.setPaused(paused),
+      onSafeStop: () => this.safeStop(),
     });
   }
 
@@ -181,6 +186,7 @@ export class AutopilotRuntime {
         guard: this.guard,
         heartbeat: this.heartbeat,
         onPauseChanged: (paused) => this.setPaused(paused),
+        onSafeStop: () => this.safeStop(),
       }),
     );
 
@@ -237,9 +243,53 @@ export class AutopilotRuntime {
       kind: 'system',
       severity: paused ? 'warn' : 'info',
       title: paused ? '自动唤醒已暂停' : '自动唤醒已恢复',
-      detail: reason ?? (paused ? '由用户暂停自动唤醒与哨兵投递' : '由用户恢复自动唤醒与哨兵投递'),
+      detail: reason ?? (paused ? '由用户暂停自动唤醒与事件触发投递' : '由用户恢复自动唤醒与事件触发投递'),
       deliveryMode: 'none',
     });
+  }
+
+  /**
+   * Safe Stop:
+   * 1. Pause automatic wakeup/heartbeat;
+   * 2. Clear all registered event triggers;
+   * 3. Send an urgent instruction to the master agent to cancel pending
+   *    entry/opening orders while keeping all TP/SL orders and NOT closing positions.
+   */
+  async safeStop(): Promise<SafeStopResult> {
+    await this.store.updateConfig({ paused: true });
+    this.heartbeat.reschedule();
+    const clearedWatchesCount = await this.watcher.clearAllWatches();
+
+    const iso = new Date(this.nowFn()).toISOString();
+    const promptText = [
+      `[OKX Autopilot 停止指令 | ${iso}]`,
+      `用户已点击停止：已暂停自动巡检唤醒，并已清空全部 ${clearedWatchesCount} 条事件触发规则。`,
+      '请立即执行：',
+      '- 撤销所有尚未成交的建仓/开仓挂单委托（包括普通限价开仓单与计划开仓条件单）；',
+      '- 保留所有针对现有持仓的止盈止损委托（TP/SL / OCO / 移动止损 / 只减仓止盈单），不要平仓；',
+      '- 完成后直接简短确认即可，无需新建事件触发条件或调整巡检计划。',
+    ].join('\n');
+
+    const outcome = await this.dispatcher.dispatchDirect({
+      kind: 'system',
+      title: `人工触发停止（已清空 ${clearedWatchesCount} 条事件触发）`,
+      detail: '已暂停自动唤醒，并向主 Agent 发送撤销建仓委托、保留止盈止损且不平仓指令',
+      priority: 'urgent',
+      promptText,
+      allowWhenPaused: true,
+    });
+
+    const message = outcome.delivered
+      ? `已停止自动唤醒、清空 ${clearedWatchesCount} 条事件触发，并通知主 Agent 撤销建仓委托（保留止盈止损、不平仓，投递: ${outcome.mode}）。`
+      : `已暂停自动唤醒并清空 ${clearedWatchesCount} 条事件触发，但未能通知主 Agent（${outcome.reason ?? '未绑定主会话'}）。`;
+
+    return {
+      paused: true,
+      clearedWatchesCount,
+      delivered: outcome.delivered,
+      mode: outcome.mode,
+      message,
+    };
   }
 
   async getDashboardState(): Promise<AutopilotDashboardState> {

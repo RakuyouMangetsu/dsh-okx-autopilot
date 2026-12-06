@@ -52,6 +52,7 @@ export function isRestrictedSubagentTool(toolName: string): boolean {
 export interface SessionGuardCallbacks {
   readonly getLiveContextCard: () => string;
   readonly onMasterStatusChanged?: (status: MasterAgentStatus) => void;
+  readonly onMasterActivity?: () => void;
   readonly onMasterBecameIdle?: (agent: DshAgent) => void | Promise<void>;
   readonly onMasterArchived?: () => void | Promise<void>;
 }
@@ -85,6 +86,23 @@ export class MasterSessionGuard implements MasterStatusProvider {
       this.ctx.on('agent/status', (payload: { agent: DshAgent; status: AgentStatus }) => {
         if (!payload?.agent) return;
         this.handleAgentStatus(payload.agent, payload.status);
+      }),
+      this.ctx.on('agent/inbox/inserted', (payload: { agent: DshAgent }) => {
+        if (payload?.agent && this.isMasterAgent(payload.agent)) {
+          this.callbacks.onMasterActivity?.();
+        }
+      }),
+      this.ctx.on('agent/inbox/claimed', (payload: { agent: DshAgent }) => {
+        if (payload?.agent && this.isMasterAgent(payload.agent)) {
+          this.callbacks.onMasterActivity?.();
+        }
+      }),
+      this.ctx.on('session/event', (session: { id?: SessionId }, event: { type?: string }) => {
+        const masterId = this.getMasterSessionId();
+        if (!masterId || session?.id !== masterId) return;
+        if (event?.type === 'user/message' || event?.type === 'turn/end') {
+          this.callbacks.onMasterActivity?.();
+        }
       }),
       this.ctx.on('agent/disposed', (payload: { agent: DshAgent }) => {
         if (!payload?.agent) return;
@@ -240,8 +258,13 @@ export class MasterSessionGuard implements MasterStatusProvider {
     this.liveMasterStatus = status;
     this.callbacks.onMasterStatusChanged?.(this.getMasterAgentStatusView());
 
-    if (prev === 'running' && status === 'idle') {
-      void this.callbacks.onMasterBecameIdle?.(agent);
+    if (status === 'running') {
+      this.callbacks.onMasterActivity?.();
+    } else if (status === 'idle') {
+      this.callbacks.onMasterActivity?.();
+      if (prev === 'running') {
+        void this.callbacks.onMasterBecameIdle?.(agent);
+      }
     }
   }
 
