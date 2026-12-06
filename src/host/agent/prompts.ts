@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CompactionState, HeartbeatStatus, OkxLiveSnapshot, WatchRule } from '../../shared/types.js';
@@ -27,18 +27,10 @@ export const SUBAGENT_READONLY_PROMPT = `# 交易研究子 Agent 规范（只读
 2. 专注于高质量信息采集与交叉验证（K 线结构、技术指标、资金费率、OI 异动、宏观新闻、经济日历、聪明钱共识等）。
 3. 向主交易 Agent 返回精炼、结构化、带具体关键价位与风险点的研判结论，供主 Agent 统筹决策与精确挂单。`;
 
-let cachedPromptMarkdown: string | null = null;
+let cachedPrompt: { path: string; mtimeMs: number; content: string } | null = null;
 
-/**
- * Load the canonical master session prompt from MASTER_SESSION_PROMPT.md
- * (extracting the fenced prompt block if present), with built-in fallback.
- */
-export function loadBuiltInMasterPrompt(): string {
-  if (cachedPromptMarkdown !== null) {
-    return cachedPromptMarkdown;
-  }
-
-  const candidates: string[] = [];
+function resolvePromptCandidates(): string[] {
+  const candidates: string[] = [resolve(process.cwd(), 'MASTER_SESSION_PROMPT.md')];
   try {
     const here = dirname(fileURLToPath(import.meta.url));
     candidates.push(
@@ -49,25 +41,33 @@ export function loadBuiltInMasterPrompt(): string {
   } catch {
     // Ignore URL resolution issues in synthetic environments
   }
-  candidates.push(resolve(process.cwd(), 'MASTER_SESSION_PROMPT.md'));
+  return candidates;
+}
 
-  for (const filePath of candidates) {
-    if (existsSync(filePath)) {
-      try {
-        const raw = readFileSync(filePath, 'utf8');
-        const extracted = extractMarkdownPromptBlock(raw);
-        if (extracted) {
-          cachedPromptMarkdown = extracted;
-          return cachedPromptMarkdown;
-        }
-      } catch {
-        // Continue to next candidate
+/**
+ * Load the canonical master session prompt from MASTER_SESSION_PROMPT.md
+ * with mtime-based hot reload, falling back to the built-in prompt if missing.
+ */
+export function loadBuiltInMasterPrompt(): string {
+  for (const filePath of resolvePromptCandidates()) {
+    if (!existsSync(filePath)) continue;
+    try {
+      const mtimeMs = statSync(filePath).mtimeMs;
+      if (cachedPrompt && cachedPrompt.path === filePath && cachedPrompt.mtimeMs === mtimeMs) {
+        return cachedPrompt.content;
       }
+      const raw = readFileSync(filePath, 'utf8');
+      const extracted = extractMarkdownPromptBlock(raw);
+      if (extracted) {
+        cachedPrompt = { path: filePath, mtimeMs, content: extracted };
+        return extracted;
+      }
+    } catch {
+      // Continue to next candidate
     }
   }
 
-  cachedPromptMarkdown = FALLBACK_MASTER_PROMPT;
-  return cachedPromptMarkdown;
+  return FALLBACK_MASTER_PROMPT;
 }
 
 export function buildFullMasterPrompt(customUserPrompt: string): string {
