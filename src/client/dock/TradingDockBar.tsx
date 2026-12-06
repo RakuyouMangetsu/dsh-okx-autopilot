@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { autopilotApi } from '../api.js';
 import { formatCountdown, useAutopilotState, useNowMs } from '../store.js';
 
@@ -21,6 +21,13 @@ export const TradingDockBar: React.FC<TradingDockBarProps> = ({
   const { state, refresh } = useAutopilotState();
   const nowMs = useNowMs(1000);
   const [busy, setBusy] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
+
+  useEffect(() => {
+    if (!confirmStop) return;
+    const t = setTimeout(() => setConfirmStop(false), 3500);
+    return () => clearTimeout(t);
+  }, [confirmStop]);
 
   if (!state || !sessionId || state.config.masterSessionId !== sessionId) {
     return null;
@@ -66,6 +73,21 @@ export const TradingDockBar: React.FC<TradingDockBarProps> = ({
     }
   };
 
+  const handleSafeStop = async () => {
+    if (!confirmStop) {
+      setConfirmStop(true);
+      return;
+    }
+    setConfirmStop(false);
+    setBusy(true);
+    try {
+      await autopilotApi.safeStop();
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="okx-ap-dock-wrap">
       <div className="okx-ap-dock" data-testid="okx-autopilot-dock">
@@ -89,7 +111,7 @@ export const TradingDockBar: React.FC<TradingDockBarProps> = ({
             )}
           </span>
           <span>
-            哨兵 <strong>{activeWatches}</strong>
+            事件触发 <strong>{activeWatches}</strong>
           </span>
           <span>
             上下文 <strong>{ctxPct}</strong>
@@ -115,6 +137,15 @@ export const TradingDockBar: React.FC<TradingDockBarProps> = ({
             onClick={handleTogglePause}
           >
             {state.config.paused ? '恢复' : '暂停'}
+          </button>
+          <button
+            type="button"
+            className={`okx-ap-dock-btn ${confirmStop ? 'okx-ap-dock-btn-danger-armed' : 'okx-ap-dock-btn-danger'}`}
+            disabled={busy}
+            title="通知 Agent 撤销所有建仓委托（保留止盈止损且不平仓），清空全部事件触发并暂停唤醒"
+            onClick={handleSafeStop}
+          >
+            {confirmStop ? '确认停止?' : '停止'}
           </button>
         </div>
       </div>

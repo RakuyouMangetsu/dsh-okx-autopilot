@@ -31,6 +31,7 @@ export const API_ROUTES = {
   pause: `${API_PREFIX}/control/pause`,
   resume: `${API_PREFIX}/control/resume`,
   triggerNow: `${API_PREFIX}/control/trigger-now`,
+  safeStop: `${API_PREFIX}/control/safe-stop`,
   watches: `${API_PREFIX}/watches`,
   watchesUpdate: `${API_PREFIX}/watches/update`,
   watchesDelete: `${API_PREFIX}/watches/delete`,
@@ -112,3 +113,11 @@ export interface ApiErrorResponse {
 }
 
 export type WatchMutationResponse = ApiOkResponse<WatchRule> | ApiErrorResponse;
+
+export interface SafeStopResult {
+  readonly paused: true;
+  readonly clearedWatchesCount: number;
+  readonly delivered: boolean;
+  readonly mode: 'wakeup' | 'steer' | 'queue' | 'skipped';
+  readonly message: string;
+}

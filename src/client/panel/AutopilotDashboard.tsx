@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { autopilotApi } from '../api.js';
 import { formatCountdown, useAutopilotState, useNowMs } from '../store.js';
 import { LivePortfolioTab } from './LivePortfolioTab.js';
@@ -7,7 +7,7 @@ import { TimelineTab } from './TimelineTab.js';
 import { WatchersTab } from './WatchersTab.js';
 
 // ============================================================================
-// Full-Screen Trading Cockpit Dashboard (`main` slot, key='okx-autopilot')
+// Full-Screen Trading Control Panel (`main` slot, key='okx-autopilot')
 // ============================================================================
 
 export interface AutopilotDashboardProps {
@@ -21,11 +21,18 @@ export const AutopilotDashboard: React.FC<AutopilotDashboardProps> = ({ onOpenMa
   const nowMs = useNowMs(1000);
   const [activeTab, setActiveTab] = useState<DashboardTab>('portfolio');
   const [busy, setBusy] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
+
+  useEffect(() => {
+    if (!confirmStop) return;
+    const t = setTimeout(() => setConfirmStop(false), 3500);
+    return () => clearTimeout(t);
+  }, [confirmStop]);
 
   if (loading && !state) {
     return (
       <div className="okx-ap-root" style={{ alignItems: 'center', justifyContent: 'center' }}>
-        <div className="okx-ap-muted">正在连接 OKX Autopilot 后台哨兵...</div>
+        <div className="okx-ap-muted">正在连接 OKX Autopilot 后台服务...</div>
       </div>
     );
   }
@@ -59,6 +66,21 @@ export const AutopilotDashboard: React.FC<AutopilotDashboardProps> = ({ onOpenMa
     setBusy(true);
     try {
       await autopilotApi.triggerNow();
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSafeStop = async () => {
+    if (!confirmStop) {
+      setConfirmStop(true);
+      return;
+    }
+    setConfirmStop(false);
+    setBusy(true);
+    try {
+      await autopilotApi.safeStop();
       await refresh();
     } finally {
       setBusy(false);
@@ -146,7 +168,7 @@ export const AutopilotDashboard: React.FC<AutopilotDashboardProps> = ({ onOpenMa
             )}
           </span>
 
-          {/* Controls (Scheduler only, no manual trade actions) */}
+          {/* Controls (Scheduler only, no direct trade API calls) */}
           <div className="okx-ap-controls">
             <button type="button" className="okx-ap-btn" disabled={busy} onClick={handleTriggerNow}>
               立即巡检
@@ -158,6 +180,15 @@ export const AutopilotDashboard: React.FC<AutopilotDashboardProps> = ({ onOpenMa
               onClick={handlePauseToggle}
             >
               {state.config.paused ? '恢复自动唤醒' : '暂停自动唤醒'}
+            </button>
+            <button
+              type="button"
+              className={`okx-ap-btn ${confirmStop ? 'okx-ap-dock-btn-danger-armed' : 'okx-ap-btn-danger'}`}
+              disabled={busy}
+              title="通知 Agent 撤销所有建仓委托（保留止盈止损且不平仓），清空全部事件触发并暂停唤醒"
+              onClick={handleSafeStop}
+            >
+              {confirmStop ? '确认停止?' : '停止'}
             </button>
           </div>
         </div>
@@ -177,7 +208,7 @@ export const AutopilotDashboard: React.FC<AutopilotDashboardProps> = ({ onOpenMa
           className={`okx-ap-tab ${activeTab === 'watchers' ? 'okx-ap-tab-active' : ''}`}
           onClick={() => setActiveTab('watchers')}
         >
-          事务哨兵 ({activeWatchCount})
+          事件触发 ({activeWatchCount})
         </button>
         <button
           type="button"

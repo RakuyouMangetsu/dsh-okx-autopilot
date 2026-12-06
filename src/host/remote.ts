@@ -9,6 +9,7 @@ import {
 import {
   API_ROUTES,
   type CreateWatchRequest,
+  type SafeStopResult,
   type SessionListItem,
   type UpdateConfigRequest,
   type UpdateWatchRequest,
@@ -41,6 +42,7 @@ export interface RemoteServerDeps {
   readonly onConfigUpdated: () => Promise<void>;
   readonly onCredentialsUpdated: () => Promise<void>;
   readonly onPauseChanged: (paused: boolean) => Promise<void>;
+  readonly onSafeStop: () => Promise<SafeStopResult>;
 }
 
 interface FetchSseSubscriber {
@@ -61,6 +63,7 @@ const ROUTE_TABLE: ReadonlyArray<{ readonly path: string; readonly methods: read
   { path: API_ROUTES.pause, methods: ['POST'] },
   { path: API_ROUTES.resume, methods: ['POST'] },
   { path: API_ROUTES.triggerNow, methods: ['POST'] },
+  { path: API_ROUTES.safeStop, methods: ['POST'] },
   { path: API_ROUTES.watches, methods: ['GET', 'POST'] },
   { path: API_ROUTES.watchesUpdate, methods: ['POST'] },
   { path: API_ROUTES.watchesDelete, methods: ['POST'] },
@@ -283,6 +286,11 @@ export class AutopilotRemoteServer {
 
       if (method === 'POST' && path === API_ROUTES.triggerNow) {
         const outcome = await this.deps.heartbeat.triggerNow();
+        return jsonResponse(200, { ok: true, data: outcome });
+      }
+
+      if (method === 'POST' && path === API_ROUTES.safeStop) {
+        const outcome = await this.deps.onSafeStop();
         return jsonResponse(200, { ok: true, data: outcome });
       }
 

@@ -427,6 +427,17 @@ export const AUTOPILOT_CSS = `
   color: var(--dsw-alias-state-warn-label, var(--dsw-alias-state-warn-primary, #f59e0b));
 }
 
+.okx-ap-dock-btn-danger {
+  border-color: var(--dsw-alias-state-error-primary, #f25a5a);
+  color: var(--dsw-alias-state-error-primary, #f25a5a);
+}
+
+.okx-ap-dock-btn-danger-armed {
+  background: var(--dsw-alias-state-error-primary, #f25a5a);
+  border-color: var(--dsw-alias-state-error-primary, #f25a5a);
+  color: var(--dsw-alias-label-on-color, #ffffff);
+}
+
 .okx-ap-bar {
   height: 6px;
   border-radius: 999px;

@@ -5,6 +5,7 @@ import {
   type CreateWatchRequest,
   type CredentialsTestResponse,
   type DashboardStreamEvent,
+  type SafeStopResult,
   type SessionListItem,
   type UpdateConfigRequest,
   type UpdateWatchRequest,
@@ -114,6 +115,10 @@ export const autopilotApi = {
 
   triggerNow(): Promise<{ delivered: boolean; message: string }> {
     return requestJson(API_ROUTES.triggerNow, { method: 'POST', body: '{}' });
+  },
+
+  safeStop(): Promise<SafeStopResult> {
+    return requestJson<SafeStopResult>(API_ROUTES.safeStop, { method: 'POST', body: '{}' });
   },
 
   createWatch(body: CreateWatchRequest): Promise<WatchRule> {

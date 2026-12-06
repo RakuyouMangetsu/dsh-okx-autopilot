@@ -144,6 +144,22 @@ export class ConditionWatcher {
     return removed;
   }
 
+  async clearAllWatches(): Promise<number> {
+    const all = this.store.listWatches();
+    let count = 0;
+    for (const w of all) {
+      this.firedOnceLock.delete(w.id);
+      this.lastFiredLock.delete(w.id);
+      if (await this.store.deleteWatch(w.id)) {
+        count += 1;
+      }
+    }
+    if (count > 0) {
+      this.onInstrumentsChanged?.();
+    }
+    return count;
+  }
+
   listWatches(filter?: { readonly enabledOnly?: boolean; readonly category?: string }): WatchRule[] {
     let list = this.store.listWatches();
     if (filter?.enabledOnly) {
