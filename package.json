@@ -1,0 +1,54 @@
+{
+  "name": "dsh-okx-autopilot",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness autonomous OKX trading autopilot plugin: read-only WS sentinel, adaptive heartbeat, limit/algo-first prompt system, subagent write isolation, compaction safety gate, and live cockpit UI.",
+  "type": "module",
+  "main": "./dist/host/index.js",
+  "types": "./dist/host/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/host/index.d.ts",
+      "import": "./dist/host/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js"
+    },
+    "./shared": {
+      "types": "./dist/shared/types.d.ts",
+      "import": "./dist/shared/types.js"
+    }
+  },
+  "dsh": {
+    "client": "./dist/client/index.js"
+  },
+  "files": [
+    "dist",
+    "MASTER_SESSION_PROMPT.md",
+    "PROJECT_ARCHITECTURE.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "test": "node --test dist-test/tests/*.test.js",
+    "check": "pnpm run typecheck && pnpm run build && pnpm run test"
+  },
+  "dependencies": {
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "esbuild": "^0.25.4",
+    "react": "^19.1.0",
+    "typescript": "^5.8.3"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}
