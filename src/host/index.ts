@@ -271,15 +271,13 @@ export function createAutopilotRuntime(
 
 /**
  * Cordis plugin activation hook for DeepSeek Harness.
+ * Registers Fetch routes and hooks deterministically during async apply,
+ * and binds teardown synchronously via `ctx.effect`.
  */
-export function apply(ctx: HostContext): void {
+export async function apply(ctx: HostContext): Promise<void> {
   const runtime = createAutopilotRuntime(ctx);
-  ctx.effect(async () => {
-    await runtime.start();
-    return async () => {
-      await runtime.stop();
-    };
-  }, 'okx-autopilot-runtime');
+  ctx.effect(() => () => runtime.stop(), 'okx-autopilot-runtime');
+  await runtime.start();
 }
 
 export default {
