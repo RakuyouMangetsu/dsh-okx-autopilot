@@ -1,0 +1,187 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { CommandDefinition, DshAgent, HostContext, ToolDefinition } from '../src/shared/dsh-contracts.js';
+import { API_ROUTES } from '../src/shared/protocol.js';
+import { createAutopilotRuntime } from '../src/host/index.js';
+
+function createHttpCall(
+  handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
+) {
+  return async (method: string, path: string, body?: unknown) => {
+    const rawBody = body !== undefined ? JSON.stringify(body) : '';
+    const req = Readable.from(rawBody ? [rawBody] : []) as unknown as IncomingMessage;
+    (req as any).method = method;
+    (req as any).url = path;
+
+    let statusCode = 200;
+    const chunks: string[] = [];
+    const res = {
+      writeHead: (code: number) => {
+        statusCode = code;
+        return res;
+      },
+      write: (chunk: string) => {
+        chunks.push(chunk);
+        return true;
+      },
+      end: (chunk?: string) => {
+        if (chunk) chunks.push(chunk);
+      },
+    } as unknown as ServerResponse;
+
+    await handler(req, res);
+    const text = chunks.join('');
+    return {
+      statusCode,
+      json: text ? JSON.parse(text) : null,
+    };
+  };
+}
+
+test('AutopilotRuntime end-to-end simulation: HTTP cockpit API, master tools, slash commands, no manual trade endpoints, archive auto-pause', async () => {
+  const listeners = new Map<string, Array<(...args: any[]) => unknown>>();
+  const registeredTools = new Map<string, { def: ToolDefinition; when?: (c: { agent: DshAgent }) => boolean | Promise<boolean> }>();
+  const registeredCommands = new Map<string, CommandDefinition>();
+  const prompts: unknown[] = [];
+
+  const masterAgent: DshAgent = {
+    id: 'master_trading_session',
+    session: { id: 'master_trading_session', header: { id: 'master_trading_session', createdAt: 1000 } },
+  };
+  const otherAgent: DshAgent = {
+    id: 'random_coding_session',
+    session: { id: 'random_coding_session', header: { id: 'random_coding_session', createdAt: 1000 } },
+  };
+
+  const ctx: HostContext = {
+    agents: {
+      get: (id) => (id === masterAgent.id ? masterAgent : id === otherAgent.id ? otherAgent : undefined),
+      list: () => [masterAgent, otherAgent],
+    },
+    sessionController: {
+      resolveAgent: async () => ({ agent: masterAgent }),
+      list: async () => ({
+        items: [
+          { sessionId: masterAgent.id, title: 'OKX Trader', running: false, blank: false, updatedAt: 2000 },
+          { sessionId: otherAgent.id, title: 'Code Chat', running: false, blank: false, updatedAt: 1500 },
+        ],
+      }),
+      create: async () => ({ sessionId: 'created_master_2' }),
+      prompt: async (req) => {
+        prompts.push(req);
+        return { accepted: true };
+      },
+      state: async () => ({ cursor: 0, active: true, running: false, queue: null, pendingInput: [] }),
+    },
+    tools: {
+      register: (def, opts) => {
+        registeredTools.set(def.name, { def, when: opts?.when });
+        return () => registeredTools.delete(def.name);
+      },
+      restrict: () => () => {},
+      definitions: () => Array.from(registeredTools.values()).map((x) => ({ name: x.def.name })),
+    },
+    commands: {
+      register: (def) => {
+        registeredCommands.set(def.name, def);
+        return () => registeredCommands.delete(def.name);
+      },
+    },
+    get: () => undefined,
+    on: (ev, fn) => {
+      const arr = listeners.get(ev) ?? [];
+      arr.push(fn);
+      listeners.set(ev, arr);
+      return () => {};
+    },
+    effect: () => () => {},
+  };
+
+  const runtime = createAutopilotRuntime(ctx, { autoConnectWs: false });
+  await runtime.start();
+
+  const call = createHttpCall((req, res) => runtime.remote.handleRequest(req, res));
+
+  // 1. Bind master session via HTTP API
+  const bindRes = await call('POST', API_ROUTES.bindSession, { sessionId: masterAgent.id });
+  assert.equal(bindRes.statusCode, 200);
+  assert.equal(bindRes.json.data.masterSessionId, masterAgent.id);
+
+  // 2. Verify master-only tool visibility
+  const setIntervalTool = registeredTools.get('autopilot_set_interval')!;
+  assert.equal(await setIntervalTool.when?.({ agent: masterAgent }), true);
+  assert.equal(await setIntervalTool.when?.({ agent: otherAgent }), false);
+
+  // 3. Execute master tool to change interval
+  const toolOut = (await setIntervalTool.def.execute(
+    { intervalSeconds: 300, reason: 'Active ETH setup' },
+    { callId: 'c1', name: 'autopilot_set_interval', arguments: {}, agent: masterAgent, signal: new AbortController().signal },
+  )) as { accepted: boolean; currentIntervalSec: number };
+  assert.equal(toolOut.accepted, true);
+  assert.equal(toolOut.currentIntervalSec, 300);
+
+  // 4. Create & delete a watch via Dashboard HTTP API
+  const createdWatch = await call('POST', API_ROUTES.watches, {
+    category: 'price',
+    condition: { kind: 'price_lte', instId: 'ETH-USDT-SWAP', priceField: 'last', threshold: 2500 },
+    priority: 'urgent',
+    repeatMode: 'once',
+    note: 'Support breakdown check',
+  });
+  assert.equal(createdWatch.statusCode, 201);
+  const watchId = createdWatch.json.data.id as string;
+  assert.ok(watchId.startsWith('w_'));
+
+  // 5. Verify dashboard state reflects everything
+  const stateRes = await call('GET', API_ROUTES.state);
+  assert.equal(stateRes.statusCode, 200);
+  assert.equal(stateRes.json.data.config.currentIntervalSec, 300);
+  assert.equal(stateRes.json.data.watches.length, 1);
+
+  const delRes = await call('DELETE', `${API_ROUTES.watches}/${watchId}`);
+  assert.equal(delRes.statusCode, 200);
+
+  // 6. Verify NO manual trade/close/cancel endpoints exist
+  const noClose = await call('POST', '/api/okx-autopilot/trade/close-all', {});
+  assert.equal(noClose.statusCode, 404);
+
+  // 7. Slash command /autopilot pause & status & now
+  const cmd = registeredCommands.get('autopilot')!;
+  const pauseOut = await cmd.handler({
+    commandId: 'cmd1',
+    agent: masterAgent,
+    rawInput: 'pause',
+    signal: new AbortController().signal,
+  });
+  assert.equal(pauseOut.kind, 'success');
+  assert.equal(runtime.store.getConfig().paused, true);
+
+  const resumeOut = await cmd.handler({
+    commandId: 'cmd2',
+    agent: masterAgent,
+    rawInput: 'resume',
+    signal: new AbortController().signal,
+  });
+  assert.equal(resumeOut.kind, 'success');
+  assert.equal(runtime.store.getConfig().paused, false);
+
+  const nowOut = await cmd.handler({
+    commandId: 'cmd3',
+    agent: masterAgent,
+    rawInput: 'now',
+    signal: new AbortController().signal,
+  });
+  assert.equal(nowOut.kind, 'success');
+  assert.equal(prompts.length, 1);
+
+  // 8. Archiving master session auto-pauses autopilot
+  for (const fn of listeners.get('workspace/session-archived') ?? []) {
+    fn({ sessionId: masterAgent.id });
+  }
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(runtime.store.getConfig().paused, true);
+
+  await runtime.stop();
+});
