@@ -22,8 +22,9 @@ import { mountAutopilotStyles } from './styles.js';
 
 export const name = 'okx-autopilot-client';
 export const inject = {
-  required: ['slots'],
-  optional: ['layout', 'uiWorkspace'],
+  slots: { required: true },
+  layout: { required: false },
+  uiWorkspace: { required: false },
 } as const;
 export const PANEL_ID = 'okx-autopilot';
 
