@@ -69,7 +69,7 @@ export class AdaptiveHeartbeat {
     this.nextTickAtMs = this.nowFn() + waitMs;
     this.timer = setTimeout(() => {
       this.timer = null;
-      void this.onTick(false);
+      void this.onTick('scheduled');
     }, waitMs);
     this.onStatusChange?.();
   }
@@ -135,7 +135,7 @@ export class AdaptiveHeartbeat {
    * Manual immediate trigger (from Dashboard button or `/autopilot now`).
    */
   async triggerNow(): Promise<{ readonly delivered: boolean; readonly message: string }> {
-    const outcome = await this.onTick(true);
+    const outcome = await this.onTick('manual');
     return {
       delivered: outcome.delivered,
       message: outcome.delivered
@@ -144,19 +144,29 @@ export class AdaptiveHeartbeat {
     };
   }
 
-  private async onTick(manual: boolean): Promise<{
+  /**
+   * Immediate one-shot wakeup triggered right after plugin startup once
+   * master session is bound and autopilot is not paused.
+   */
+  async triggerStartupWakeup(): Promise<{ readonly delivered: boolean; readonly mode: string; readonly reason?: string }> {
+    return this.onTick('startup');
+  }
+
+  private async onTick(trigger: 'scheduled' | 'manual' | 'startup'): Promise<{
     readonly delivered: boolean;
     readonly mode: 'wakeup' | 'steer' | 'queue' | 'skipped';
     readonly reason?: string;
   }> {
+    const manual = trigger === 'manual';
+    const startup = trigger === 'startup';
     const config = this.store.getConfig();
     const nowMs = this.nowFn();
     const prevTick = this.lastTickAtMs;
 
-    if (!manual && (!config.enabled || config.paused)) {
+    if (!manual && (!config.enabled || config.paused || !config.masterSessionId)) {
       this.nextTickAtMs = null;
       this.onStatusChange?.();
-      return { delivered: false, mode: 'skipped', reason: 'autopilot paused' };
+      return { delivered: false, mode: 'skipped', reason: config.masterSessionId ? 'autopilot paused' : 'master session unbound' };
     }
 
     if (this.isCompactingFn()) {
@@ -172,7 +182,7 @@ export class AdaptiveHeartbeat {
     }
 
     const masterState = this.statusProvider.getMasterStatus();
-    if (!manual && masterState === 'running') {
+    if (!manual && !startup && masterState === 'running') {
       await this.dispatcher.recordTimeline({
         kind: 'heartbeat_skipped',
         severity: 'info',
@@ -185,13 +195,21 @@ export class AdaptiveHeartbeat {
     }
 
     const elapsedSec = prevTick !== null ? Math.round((nowMs - prevTick) / 1000) : null;
-    const promptText = this.buildHeartbeatPrompt(nowMs, elapsedSec, manual);
+    const promptText = this.buildHeartbeatPrompt(nowMs, elapsedSec, trigger);
 
     this.lastTickAtMs = nowMs;
     const outcome = await this.dispatcher.dispatchDirect({
       kind: 'heartbeat_wakeup',
-      title: manual ? '手动触发行情巡检' : `定时行情巡检到期 (间隔 ${config.currentIntervalSec}s)`,
-      detail: elapsedSec !== null ? `距上次巡检 ${elapsedSec}s` : '首次巡检触发',
+      title: startup
+        ? '插件启动立即唤醒巡检'
+        : manual
+          ? '手动触发行情巡检'
+          : `定时行情巡检到期 (间隔 ${config.currentIntervalSec}s)`,
+      detail: startup
+        ? '插件初始化完成，立即发起首次开机行情与防线巡检'
+        : elapsedSec !== null
+          ? `距上次巡检 ${elapsedSec}s`
+          : '首次巡检触发',
       priority: 'normal',
       promptText,
       allowWhenPaused: manual,
@@ -201,14 +219,20 @@ export class AdaptiveHeartbeat {
     return outcome;
   }
 
-  private buildHeartbeatPrompt(nowMs: number, elapsedSec: number | null, manual: boolean): string {
+  private buildHeartbeatPrompt(
+    nowMs: number,
+    elapsedSec: number | null,
+    trigger: 'scheduled' | 'manual' | 'startup',
+  ): string {
     const config = this.store.getConfig();
     const snap = this.mirror.getSnapshot();
     const activeWatches = this.store.listWatches().filter((w) => w.enabled);
     const unprotected = this.mirror.getUnprotectedPositions();
 
+    const triggerLabel =
+      trigger === 'startup' ? '插件启动立即唤醒' : trigger === 'manual' ? '手动' : '定时';
     const lines: string[] = [
-      `[OKX Autopilot ${manual ? '手动' : '定时'}行情巡检 | ${new Date(nowMs).toISOString()}]`,
+      `[OKX Autopilot ${triggerLabel}行情巡检 | ${new Date(nowMs).toISOString()}]`,
       `当前巡检间隔: ${config.currentIntervalSec}s（允许自调范围: ${config.minIntervalSec}s ~ ${config.maxIntervalSec}s）${elapsedSec !== null ? ` | 距上次巡检: ${elapsedSec}s` : ''}`,
     ];
 

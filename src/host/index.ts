@@ -21,13 +21,19 @@ import { AutopilotStore } from './store.js';
 
 export const name = 'okx-autopilot';
 
-export const inject = ['agents', 'sessionController', 'storageDomain', 'connection'] as const;
+export const inject = ['agents', 'sessionController', 'connection'] as const;
 
 export interface AutopilotRuntimeOptions {
   readonly wsFactory?: WebSocketFactory;
   readonly fetchImpl?: FetchLike;
   readonly nowFn?: () => number;
   readonly autoConnectWs?: boolean;
+  /** Explicit persistence file path; pass null for pure in-memory unit tests. */
+  readonly persistFilePath?: string | null;
+  /** Wake up the bound master session immediately on plugin startup (default true). */
+  readonly wakeupOnStartup?: boolean;
+  /** Delay before startup wakeup so initial WS/REST snapshot can settle (default 1500ms). */
+  readonly startupWakeupDelayMs?: number;
 }
 
 export class AutopilotRuntime {
@@ -45,6 +51,9 @@ export class AutopilotRuntime {
 
   private readonly nowFn: () => number;
   private readonly autoConnectWs: boolean;
+  private readonly wakeupOnStartup: boolean;
+  private readonly startupWakeupDelayMs: number;
+  private startupWakeupTimer: ReturnType<typeof setTimeout> | null = null;
   private disposers: Array<() => void> = [];
 
   constructor(
@@ -53,8 +62,10 @@ export class AutopilotRuntime {
   ) {
     this.nowFn = options.nowFn ?? (() => Date.now());
     this.autoConnectWs = options.autoConnectWs ?? true;
+    this.wakeupOnStartup = options.wakeupOnStartup ?? true;
+    this.startupWakeupDelayMs = options.startupWakeupDelayMs ?? 1500;
 
-    this.store = new AutopilotStore();
+    this.store = new AutopilotStore({ persistFilePath: options.persistFilePath });
     this.credentials = new OkxCredentialManager(ctx, {
       getFilePath: () => this.store.getConfig().credentialsFilePath,
     });
@@ -174,9 +185,25 @@ export class AutopilotRuntime {
     if (this.autoConnectWs) {
       await this.ws.start(cfg.environment, this.collectAllInstruments());
     }
+
+    // Trigger an immediate startup wakeup if master session is bound and not paused
+    if (this.wakeupOnStartup && cfg.enabled && !cfg.paused && cfg.masterSessionId) {
+      if (this.startupWakeupDelayMs <= 0) {
+        void this.heartbeat.triggerStartupWakeup();
+      } else {
+        this.startupWakeupTimer = setTimeout(() => {
+          this.startupWakeupTimer = null;
+          void this.heartbeat.triggerStartupWakeup();
+        }, this.startupWakeupDelayMs);
+      }
+    }
   }
 
   async stop(): Promise<void> {
+    if (this.startupWakeupTimer) {
+      clearTimeout(this.startupWakeupTimer);
+      this.startupWakeupTimer = null;
+    }
     this.ws.stop();
     this.heartbeat.stop();
     this.compaction.stop();

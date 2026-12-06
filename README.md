@@ -26,9 +26,11 @@ LLM Agent 并非高频做市程序，在大多数时间里处于休眠状态；�
 ## 三、核心功能一览
 
 ### 1. 自适应定时巡检唤醒（Adaptive Heartbeat）
+* **启动即唤醒**：插件启动（或 DSH 重启）完成初始化后，若已绑定主交易 Session 且未暂停，会自动发起一次开机行情与离线防线巡检唤醒。
 * 支持配置默认巡检间隔（默认 `900s`）及允许范围 `[minIntervalSec, maxIntervalSec]`（默认 `60s ~ 14400s`）。
 * 主 Agent 可调用 `autopilot_set_interval` 按市场波动率与持仓情况自主调频，Host 侧强制校验上下界，越界拒绝。
 * **防堆叠**：定时到达时若主 Agent 正在工作或执行压缩，自动跳过常规心跳并重置下一次倒计时。
+* **升级不丢配置**：所有配置、主会话绑定、哨兵规则与调度状态统一原子持久化在 `~/.okx-autopilot/state.json` 中，采用字段级前向兼容合并与损坏自动备份保护，插件升级或重装永不覆盖用户配置。
 
 ### 2. 三通道 OKX 只读 WebSocket + REST 冷启动对齐
 * 直连 **Public WS**（`tickers` / `mark-price`）、**Private WS**（`account` / `positions` / `orders`）与 **Business WS**（`orders-algo` / `algo-advance`），毫秒级追踪挂单成交、止盈止损触发与持仓变动，**零 LLM Token 消耗**。
