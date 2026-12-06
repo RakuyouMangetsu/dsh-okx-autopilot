@@ -21,18 +21,7 @@ import { AutopilotStore } from './store.js';
 
 export const name = 'okx-autopilot';
 
-export const inject = {
-  agents: { required: false },
-  sessionController: { required: false },
-  tools: { required: false },
-  systemPrompt: { required: false },
-  credentials: { required: false },
-  storageDomain: { required: false },
-  tokenMeter: { required: false },
-  compaction: { required: false },
-  commands: { required: false },
-  webServer: { required: false },
-} as const;
+export const inject = ['agents', 'sessionController', 'storageDomain', 'webServer'] as const;
 
 export interface AutopilotRuntimeOptions {
   readonly wsFactory?: WebSocketFactory;

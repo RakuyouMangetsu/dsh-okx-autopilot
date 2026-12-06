@@ -21,11 +21,7 @@ import { mountAutopilotStyles } from './styles.js';
 // ============================================================================
 
 export const name = 'okx-autopilot-client';
-export const inject = {
-  slots: { required: true },
-  layout: { required: false },
-  uiWorkspace: { required: false },
-} as const;
+export const inject = ['slots'] as const;
 export const PANEL_ID = 'okx-autopilot';
 
 const SidebarPanelIcon: React.FC<{ readonly size?: number; readonly active?: boolean }> = ({

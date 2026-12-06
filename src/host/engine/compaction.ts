@@ -56,12 +56,22 @@ export class CompactionCoordinator {
     this.nowFn = options.nowFn ?? (() => Date.now());
   }
 
-  private tokenMeter(): TokenMeterService | undefined {
-    return this.ctx.tokenMeter ?? this.ctx.get<TokenMeterService>('tokenMeter');
+  private tokenMeter(agent?: DshAgent): TokenMeterService | undefined {
+    return (
+      agent?.ctx?.tokenMeter ??
+      agent?.ctx?.get<TokenMeterService>('tokenMeter') ??
+      this.ctx.tokenMeter ??
+      this.ctx.get<TokenMeterService>('tokenMeter')
+    );
   }
 
-  private compaction(): CompactionService | undefined {
-    return this.ctx.compaction ?? this.ctx.get<CompactionService>('compaction');
+  private compaction(agent?: DshAgent): CompactionService | undefined {
+    return (
+      agent?.ctx?.compaction ??
+      agent?.ctx?.get<CompactionService>('compaction') ??
+      this.ctx.compaction ??
+      this.ctx.get<CompactionService>('compaction')
+    );
   }
 
   start(): void {
@@ -102,7 +112,7 @@ export class CompactionCoordinator {
   }
 
   async evaluateContextPressure(agent: DshAgent): Promise<void> {
-    const meter = this.tokenMeter();
+    const meter = this.tokenMeter(agent);
     const session = agent.session;
     if (!meter || !session) return;
 
@@ -278,7 +288,7 @@ export class CompactionCoordinator {
   }
 
   private async executeCompactNow(agent: DshAgent): Promise<void> {
-    const compactionSvc = this.compaction();
+    const compactionSvc = this.compaction(agent);
     if (!compactionSvc || !agent.session) {
       await this.store.updateCompactionState({
         phase: 'normal',
