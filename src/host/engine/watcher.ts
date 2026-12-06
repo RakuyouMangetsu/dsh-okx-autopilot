@@ -75,11 +75,13 @@ export class ConditionWatcher {
     const rule: WatchRule = {
       id: `w_${randomUUID().slice(0, 10)}`,
       category: input.category,
-      condition: input.condition,
+      condition: stripUndefined(input.condition),
       priority: input.priority,
       repeatMode: input.repeatMode,
-      cooldownSeconds: input.repeatMode === 'cooldown' ? input.cooldownSeconds : undefined,
-      expiresAtMs: input.expiresAtMs,
+      ...(input.repeatMode === 'cooldown' && input.cooldownSeconds !== undefined
+        ? { cooldownSeconds: input.cooldownSeconds }
+        : {}),
+      ...(input.expiresAtMs !== undefined ? { expiresAtMs: input.expiresAtMs } : {}),
       note: input.note.trim(),
       source,
       enabled: true,
@@ -102,17 +104,26 @@ export class ConditionWatcher {
       nextRepeat === 'cooldown'
         ? (patch.cooldownSeconds ?? existing.cooldownSeconds ?? 60)
         : undefined;
+    const nextExpiresAt =
+      patch.expiresAtMs === null ? undefined : (patch.expiresAtMs ?? existing.expiresAtMs);
 
     const updated: WatchRule = {
-      ...existing,
-      condition: patch.condition ?? existing.condition,
+      id: existing.id,
+      category: existing.category,
+      condition: stripUndefined(patch.condition ?? existing.condition),
       priority: patch.priority ?? existing.priority,
       repeatMode: nextRepeat,
-      cooldownSeconds: nextCooldown,
-      expiresAtMs: patch.expiresAtMs === null ? undefined : (patch.expiresAtMs ?? existing.expiresAtMs),
+      ...(nextCooldown !== undefined ? { cooldownSeconds: nextCooldown } : {}),
+      ...(nextExpiresAt !== undefined ? { expiresAtMs: nextExpiresAt } : {}),
       note: patch.note !== undefined ? patch.note.trim() : existing.note,
+      source: existing.source,
       enabled: patch.enabled ?? existing.enabled,
+      createdAtMs: existing.createdAtMs,
       updatedAtMs: this.nowFn(),
+      ...(existing.lastTriggeredAtMs !== undefined
+        ? { lastTriggeredAtMs: existing.lastTriggeredAtMs }
+        : {}),
+      triggerCount: existing.triggerCount,
     };
 
     if (updated.enabled) {
@@ -412,4 +423,8 @@ export function extractConditionInstrument(cond: WatchCondition): string | null 
     case 'scheduled_reminder':
       return null;
   }
+}
+
+function stripUndefined<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
 }

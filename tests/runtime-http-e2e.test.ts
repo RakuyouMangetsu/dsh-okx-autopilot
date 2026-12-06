@@ -140,6 +140,30 @@ test('AutopilotRuntime end-to-end simulation: HTTP cockpit API, master tools, sl
   assert.equal(toolOut.accepted, true);
   assert.equal(toolOut.currentIntervalSec, 300);
 
+  // 3b. Verify autopilot_watch_add & autopilot_watch_list return strictly lossless JSON (no undefined keys)
+  const watchAddTool = registeredTools.get('autopilot_watch_add')!;
+  const watchListTool = registeredTools.get('autopilot_watch_list')!;
+  const addedRule = await watchAddTool.def.execute(
+    {
+      category: 'price',
+      condition: { kind: 'price_gte', instId: 'ETH-USDT-SWAP', priceField: 'last', threshold: 1425 },
+      priority: 'urgent',
+      repeatMode: 'once',
+      note: 'ETH trailing TP trigger',
+    },
+    { callId: 'c2', name: 'autopilot_watch_add', arguments: {}, agent: masterAgent, signal: new AbortController().signal },
+  );
+  assert.deepEqual(addedRule, JSON.parse(JSON.stringify(addedRule)));
+  assert.equal('cooldownSeconds' in (addedRule as Record<string, unknown>), false);
+  assert.equal('expiresAtMs' in (addedRule as Record<string, unknown>), false);
+
+  const listedRules = await watchListTool.def.execute(
+    {},
+    { callId: 'c3', name: 'autopilot_watch_list', arguments: {}, agent: masterAgent, signal: new AbortController().signal },
+  );
+  assert.deepEqual(listedRules, JSON.parse(JSON.stringify(listedRules)));
+  await runtime.watcher.removeWatch((addedRule as { id: string }).id);
+
   // 4. Create & delete a watch via Dashboard HTTP API
   const createdWatch = await call('POST', API_ROUTES.watches, {
     category: 'price',

@@ -16,8 +16,13 @@ import type { MasterSessionGuard } from './session-guard.js';
 // Only activated when `guard.isMasterAgent(agent)` is true.
 // ============================================================================
 
+function toLosslessJson<T>(value: T): T {
+  if (value === undefined) return null as unknown as T;
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 function renderJsonText(_args: unknown, value: unknown): ContentBlock[] {
-  return [{ type: 'text', text: JSON.stringify(value, null, 2) }];
+  return [{ type: 'text', text: JSON.stringify(toLosslessJson(value), null, 2) }];
 }
 
 const SetIntervalArgsSchema = z.object({
@@ -111,7 +116,7 @@ export function registerMasterAutopilotTools(
       },
       execute: async (rawArgs) => {
         const args = SetIntervalArgsSchema.parse(rawArgs);
-        return deps.heartbeat.setIntervalByAgent(args.intervalSeconds, args.reason);
+        return toLosslessJson(await deps.heartbeat.setIntervalByAgent(args.intervalSeconds, args.reason));
       },
     },
     {
@@ -161,7 +166,7 @@ export function registerMasterAutopilotTools(
       },
       execute: async (rawArgs) => {
         const args = WatchAddArgsSchema.parse(rawArgs);
-        return deps.watcher.addWatch(args, 'agent');
+        return toLosslessJson(await deps.watcher.addWatch(args, 'agent'));
       },
     },
     {
@@ -190,9 +195,9 @@ export function registerMasterAutopilotTools(
         const { watchId, ...patch } = WatchUpdateArgsSchema.parse(rawArgs);
         const updated = await deps.watcher.updateWatch(watchId, patch);
         if (!updated) {
-          return { ok: false, error: `Watch rule ${watchId} not found.` };
+          return toLosslessJson({ ok: false, error: `Watch rule ${watchId} not found.` });
         }
-        return { ok: true, watch: updated };
+        return toLosslessJson({ ok: true, watch: updated });
       },
     },
     {
@@ -214,7 +219,7 @@ export function registerMasterAutopilotTools(
       execute: async (rawArgs) => {
         const args = WatchRemoveArgsSchema.parse(rawArgs);
         const deleted = await deps.watcher.removeWatch(args.watchId);
-        return { watchId: args.watchId, deleted };
+        return toLosslessJson({ watchId: args.watchId, deleted });
       },
     },
     {
@@ -239,7 +244,7 @@ export function registerMasterAutopilotTools(
       execute: async (rawArgs) => {
         const args = WatchListArgsSchema.parse(rawArgs ?? {});
         const items = deps.watcher.listWatches(args);
-        return { total: items.length, items };
+        return toLosslessJson({ total: items.length, items });
       },
     },
     {
@@ -279,7 +284,7 @@ export function registerMasterAutopilotTools(
       },
       execute: async (rawArgs) => {
         const args = PlanCompactionArgsSchema.parse(rawArgs);
-        return deps.compaction.planByAgent(args);
+        return toLosslessJson(await deps.compaction.planByAgent(args));
       },
     },
   ];
