@@ -4,7 +4,6 @@ import {
   API_PREFIX,
   API_ROUTES,
   type CreateWatchRequest,
-  type SaveCredentialsRequest,
   type SessionListItem,
   type UpdateConfigRequest,
   type UpdateWatchRequest,
@@ -182,25 +181,18 @@ export class AutopilotRemoteServer {
         return;
       }
 
-      // --- Independent read-only OKX credentials ---
-      if (method === 'POST' && path === API_ROUTES.credentials) {
-        const body = (await readJsonBody(req)) as SaveCredentialsRequest;
-        await this.deps.credentials.save({
-          apiKey: body.apiKey ?? '',
-          secretKey: body.secretKey ?? '',
-          passphrase: body.passphrase ?? '',
-        });
+      // --- Independent read-only OKX token file controls ---
+      if (method === 'POST' && path === API_ROUTES.credentialsReload) {
         await this.deps.onCredentialsUpdated();
         const desc = await this.deps.credentials.describe();
         sendJson(res, 200, { ok: true, data: desc });
         return;
       }
 
-      if (method === 'DELETE' && path === API_ROUTES.credentials) {
-        await this.deps.credentials.clear();
-        await this.deps.onCredentialsUpdated();
+      if (method === 'POST' && path === API_ROUTES.credentialsInitTemplate) {
+        const initRes = this.deps.credentials.initTemplateFile();
         const desc = await this.deps.credentials.describe();
-        sendJson(res, 200, { ok: true, data: desc });
+        sendJson(res, 200, { ok: true, data: { ...initRes, credentials: desc } });
         return;
       }
 

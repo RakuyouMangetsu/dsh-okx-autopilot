@@ -131,10 +131,13 @@ export const WatchRuleSchema = z.object({
 export type WatchRule = z.infer<typeof WatchRuleSchema>;
 
 // --- Autopilot Configuration ---
+export const DEFAULT_CREDENTIALS_FILE_PATH = '~/.okx-autopilot/okx-readonly.credentials.json';
+
 export const AutopilotConfigSchema = z.object({
   enabled: z.boolean(),
   paused: z.boolean(),
   environment: OkxEnvironmentSchema,
+  credentialsFilePath: z.string().min(1).default(DEFAULT_CREDENTIALS_FILE_PATH),
   masterSessionId: z.string().nullable(),
   // Heartbeat
   defaultIntervalSec: z.number().int().min(30).max(86400),
@@ -160,6 +163,7 @@ export const DEFAULT_AUTOPILOT_CONFIG: AutopilotConfig = {
   enabled: true,
   paused: false,
   environment: 'live',
+  credentialsFilePath: DEFAULT_CREDENTIALS_FILE_PATH,
   masterSessionId: null,
   defaultIntervalSec: 900,
   minIntervalSec: 60,
@@ -367,14 +371,24 @@ export interface MasterAgentStatus {
   readonly activeSubagentIds: readonly string[];
 }
 
+export type CredentialsFileStatus =
+  | 'configured'
+  | 'file_not_found'
+  | 'missing_fields'
+  | 'invalid_json'
+  | 'read_error';
+
 // --- Unified Dashboard Snapshot pushed over SSE / REST ---
 export interface AutopilotDashboardState {
   readonly config: AutopilotConfig;
   readonly credentials: {
     readonly configured: boolean;
+    readonly status: CredentialsFileStatus;
+    readonly filePath: string;
+    readonly resolvedPath: string;
     readonly maskedApiKey?: string;
     readonly source?: string;
-    readonly writable: boolean;
+    readonly error?: string;
   };
   readonly masterAgent: MasterAgentStatus;
   readonly heartbeat: HeartbeatStatus;

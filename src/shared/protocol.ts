@@ -25,6 +25,8 @@ export const API_ROUTES = {
   createSession: `${API_PREFIX}/session/create`,
   config: `${API_PREFIX}/config`,
   credentials: `${API_PREFIX}/credentials`,
+  credentialsReload: `${API_PREFIX}/credentials/reload`,
+  credentialsInitTemplate: `${API_PREFIX}/credentials/init-template`,
   credentialsTest: `${API_PREFIX}/credentials/test`,
   pause: `${API_PREFIX}/control/pause`,
   resume: `${API_PREFIX}/control/resume`,
@@ -34,6 +36,7 @@ export const API_ROUTES = {
 
 export interface UpdateConfigRequest {
   readonly environment?: OkxEnvironment;
+  readonly credentialsFilePath?: string;
   readonly defaultIntervalSec?: number;
   readonly minIntervalSec?: number;
   readonly maxIntervalSec?: number;

@@ -1,9 +1,18 @@
 import { createHmac } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, resolve as resolvePath } from 'node:path';
 import type { CredentialsService, HostContext } from '../../shared/dsh-contracts.js';
-import type { OkxEnvironment } from '../../shared/types.js';
+import {
+  DEFAULT_CREDENTIALS_FILE_PATH,
+  type CredentialsFileStatus,
+  type OkxEnvironment,
+} from '../../shared/types.js';
 
 // ============================================================================
 // Independent Read-Only OKX API Credentials & Request Signing
+// Primary source: user-edited standalone token JSON file (hot-read per call).
+// Fallback: env vars or DSH ctx.credentials.
 // Strictly GET-only for REST and Login-only for WS. Never signs write requests.
 // ============================================================================
 
@@ -12,6 +21,8 @@ export const OKX_CREDENTIAL_REFS = {
   secretKey: 'OKX_AUTOPILOT_READONLY_SECRET_KEY',
   passphrase: 'OKX_AUTOPILOT_READONLY_PASSPHRASE',
 } as const;
+
+export const OKX_CREDENTIALS_FILE_ENV = 'OKX_AUTOPILOT_CREDENTIALS_FILE';
 
 export interface OkxEndpoints {
   readonly restBaseUrl: string;
@@ -47,25 +58,142 @@ export interface OkxReadOnlyCredentials {
 
 export interface CredentialsDescriptor {
   readonly configured: boolean;
+  readonly status: CredentialsFileStatus;
+  readonly filePath: string;
+  readonly resolvedPath: string;
   readonly maskedApiKey?: string;
   readonly source?: string;
-  readonly writable: boolean;
+  readonly error?: string;
+}
+
+export function expandCredentialsPath(rawPath: string): string {
+  const trimmed = rawPath.trim() || DEFAULT_CREDENTIALS_FILE_PATH;
+  if (trimmed === '~') {
+    return homedir();
+  }
+  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    return resolvePath(homedir(), trimmed.slice(2));
+  }
+  return resolvePath(process.cwd(), trimmed);
+}
+
+interface FileReadOutcome {
+  readonly status: CredentialsFileStatus;
+  readonly creds: OkxReadOnlyCredentials | null;
+  readonly error?: string;
+}
+
+function readCredentialsFromFile(resolvedPath: string): FileReadOutcome {
+  if (!existsSync(resolvedPath)) {
+    return {
+      status: 'file_not_found',
+      creds: null,
+      error: `令牌文件不存在: ${resolvedPath}`,
+    };
+  }
+
+  let rawText: string;
+  try {
+    rawText = readFileSync(resolvedPath, 'utf8');
+  } catch (err) {
+    return {
+      status: 'read_error',
+      creds: null,
+      error: `无法读取令牌文件: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch (err) {
+    return {
+      status: 'invalid_json',
+      creds: null,
+      error: `令牌文件 JSON 格式错误: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return {
+      status: 'invalid_json',
+      creds: null,
+      error: '令牌文件根元素必须是 JSON 对象 { apiKey, secretKey, passphrase }。',
+    };
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  const apiKey = typeof obj.apiKey === 'string' ? obj.apiKey.trim() : '';
+  const secretKey = typeof obj.secretKey === 'string' ? obj.secretKey.trim() : '';
+  const passphrase = typeof obj.passphrase === 'string' ? obj.passphrase.trim() : '';
+
+  const missing: string[] = [];
+  if (!apiKey) missing.push('apiKey');
+  if (!secretKey) missing.push('secretKey');
+  if (!passphrase) missing.push('passphrase');
+
+  if (missing.length > 0) {
+    return {
+      status: 'missing_fields',
+      creds: null,
+      error: `令牌文件缺少或留空字段: ${missing.join(', ')}`,
+    };
+  }
+
+  return {
+    status: 'configured',
+    creds: { apiKey, secretKey, passphrase },
+  };
+}
+
+export interface OkxCredentialManagerOptions {
+  readonly getFilePath?: () => string;
 }
 
 export class OkxCredentialManager {
-  private fallbackMem = new Map<string, string>();
+  private fallbackMem: OkxReadOnlyCredentials | null = null;
+  private readonly getFilePath: () => string;
 
-  constructor(private readonly ctx: HostContext) {}
+  constructor(
+    private readonly ctx: HostContext,
+    options: OkxCredentialManagerOptions = {},
+  ) {
+    this.getFilePath =
+      options.getFilePath ??
+      (() => process.env[OKX_CREDENTIALS_FILE_ENV] || DEFAULT_CREDENTIALS_FILE_PATH);
+  }
 
   private service(): CredentialsService | undefined {
     return this.ctx.credentials ?? this.ctx.get<CredentialsService>('credentials');
   }
 
+  getConfiguredFilePath(): { readonly filePath: string; readonly resolvedPath: string } {
+    const envOverride = process.env[OKX_CREDENTIALS_FILE_ENV]?.trim();
+    const filePath = envOverride || this.getFilePath().trim() || DEFAULT_CREDENTIALS_FILE_PATH;
+    return {
+      filePath,
+      resolvedPath: expandCredentialsPath(filePath),
+    };
+  }
+
   /**
-   * Resolve credentials per operation (never cached across operations,
-   * matching DSH CredentialsService contract).
+   * Resolve read-only credentials per operation (hot-reads the standalone file
+   * so manual edits take effect without restarting DSH).
    */
   async resolve(): Promise<OkxReadOnlyCredentials | null> {
+    // 1. Standalone user-edited token file (primary)
+    const { resolvedPath } = this.getConfiguredFilePath();
+    const fileRes = readCredentialsFromFile(resolvedPath);
+    if (fileRes.creds) {
+      return fileRes.creds;
+    }
+
+    // 2. Programmatic in-memory override (used in unit tests)
+    if (this.fallbackMem) {
+      return this.fallbackMem;
+    }
+
+    // 3. Optional DSH ctx.credentials / process.env fallback
     const svc = this.service();
     if (svc) {
       const [apiKey, secretKey, passphrase] = await Promise.all([
@@ -80,75 +208,106 @@ export class OkxCredentialManager {
           passphrase: passphrase.value.trim(),
         };
       }
-      return null;
     }
 
-    const apiKey = this.fallbackMem.get(OKX_CREDENTIAL_REFS.apiKey) ?? process.env[OKX_CREDENTIAL_REFS.apiKey];
-    const secretKey = this.fallbackMem.get(OKX_CREDENTIAL_REFS.secretKey) ?? process.env[OKX_CREDENTIAL_REFS.secretKey];
-    const passphrase = this.fallbackMem.get(OKX_CREDENTIAL_REFS.passphrase) ?? process.env[OKX_CREDENTIAL_REFS.passphrase];
-    if (apiKey && secretKey && passphrase) {
-      return { apiKey: apiKey.trim(), secretKey: secretKey.trim(), passphrase: passphrase.trim() };
+    const envKey = process.env[OKX_CREDENTIAL_REFS.apiKey]?.trim();
+    const envSec = process.env[OKX_CREDENTIAL_REFS.secretKey]?.trim();
+    const envPass = process.env[OKX_CREDENTIAL_REFS.passphrase]?.trim();
+    if (envKey && envSec && envPass) {
+      return { apiKey: envKey, secretKey: envSec, passphrase: envPass };
     }
+
     return null;
   }
 
   async describe(): Promise<CredentialsDescriptor> {
-    const svc = this.service();
-    if (svc) {
-      const [kInfo, sInfo, pInfo] = await Promise.all([
-        svc.describe(OKX_CREDENTIAL_REFS.apiKey),
-        svc.describe(OKX_CREDENTIAL_REFS.secretKey),
-        svc.describe(OKX_CREDENTIAL_REFS.passphrase),
-      ]);
+    const { filePath, resolvedPath } = this.getConfiguredFilePath();
+    const fileRes = readCredentialsFromFile(resolvedPath);
+
+    if (fileRes.creds) {
       return {
-        configured: kInfo.configured && sInfo.configured && pInfo.configured,
-        maskedApiKey: kInfo.masked,
-        source: kInfo.source,
-        writable: kInfo.writable && sInfo.writable && pInfo.writable,
+        configured: true,
+        status: 'configured',
+        filePath,
+        resolvedPath,
+        maskedApiKey: maskSecret(fileRes.creds.apiKey),
+        source: 'token_file',
       };
     }
 
-    const resolved = await this.resolve();
+    // If the file exists but has parse/field errors, surface that diagnostic directly
+    if (fileRes.status !== 'file_not_found') {
+      return {
+        configured: false,
+        status: fileRes.status,
+        filePath,
+        resolvedPath,
+        source: 'token_file',
+        error: fileRes.error,
+      };
+    }
+
+    // Check optional fallback (env / DSH credentials / test memory)
+    const fallback = await this.resolve();
+    if (fallback) {
+      return {
+        configured: true,
+        status: 'configured',
+        filePath,
+        resolvedPath,
+        maskedApiKey: maskSecret(fallback.apiKey),
+        source: 'fallback_env_or_dsh',
+      };
+    }
+
     return {
-      configured: resolved !== null,
-      maskedApiKey: resolved ? maskSecret(resolved.apiKey) : undefined,
-      source: resolved ? 'memory/env' : undefined,
-      writable: true,
+      configured: false,
+      status: 'file_not_found',
+      filePath,
+      resolvedPath,
+      error: fileRes.error,
     };
   }
 
-  async save(creds: OkxReadOnlyCredentials): Promise<void> {
-    const apiKey = creds.apiKey.trim();
-    const secretKey = creds.secretKey.trim();
-    const passphrase = creds.passphrase.trim();
-    if (!apiKey || !secretKey || !passphrase) {
-      throw new Error('OKX read-only apiKey, secretKey, and passphrase must all be non-empty.');
+  /**
+   * Create a blank read-only credential template file at the configured path
+   * if it does not already exist (never overwrites an existing file).
+   */
+  initTemplateFile(): { readonly created: boolean; readonly resolvedPath: string; readonly message: string } {
+    const { resolvedPath } = this.getConfiguredFilePath();
+    if (existsSync(resolvedPath)) {
+      return {
+        created: false,
+        resolvedPath,
+        message: `令牌文件已存在，未覆盖：${resolvedPath}`,
+      };
     }
 
-    const svc = this.service();
-    if (svc) {
-      await svc.set(OKX_CREDENTIAL_REFS.apiKey, apiKey);
-      await svc.set(OKX_CREDENTIAL_REFS.secretKey, secretKey);
-      await svc.set(OKX_CREDENTIAL_REFS.passphrase, passphrase);
-      return;
-    }
+    const dir = dirname(resolvedPath);
+    mkdirSync(dir, { recursive: true });
+    const template = {
+      _comment: '请仅填入 OKX 只读权限 API Key / SecretKey / Passphrase；编辑保存后在面板点击「重新加载令牌文件」即可生效。',
+      apiKey: '',
+      secretKey: '',
+      passphrase: '',
+    };
+    writeFileSync(resolvedPath, `${JSON.stringify(template, null, 2)}\n`, {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
 
-    this.fallbackMem.set(OKX_CREDENTIAL_REFS.apiKey, apiKey);
-    this.fallbackMem.set(OKX_CREDENTIAL_REFS.secretKey, secretKey);
-    this.fallbackMem.set(OKX_CREDENTIAL_REFS.passphrase, passphrase);
+    return {
+      created: true,
+      resolvedPath,
+      message: `已生成空白只读令牌模板：${resolvedPath}，请使用文本编辑器填入只读密钥后点击重新加载。`,
+    };
   }
 
-  async clear(): Promise<void> {
-    const svc = this.service();
-    if (svc) {
-      await Promise.all([
-        svc.unset(OKX_CREDENTIAL_REFS.apiKey),
-        svc.unset(OKX_CREDENTIAL_REFS.secretKey),
-        svc.unset(OKX_CREDENTIAL_REFS.passphrase),
-      ]);
-      return;
-    }
-    this.fallbackMem.clear();
+  /**
+   * Direct in-memory setter (primarily for automated unit tests).
+   */
+  setMemoryOverride(creds: OkxReadOnlyCredentials | null): void {
+    this.fallbackMem = creds;
   }
 }
 

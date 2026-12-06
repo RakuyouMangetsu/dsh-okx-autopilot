@@ -68,7 +68,9 @@ export class AutopilotRuntime {
     this.autoConnectWs = options.autoConnectWs ?? true;
 
     this.store = new AutopilotStore();
-    this.credentials = new OkxCredentialManager(ctx);
+    this.credentials = new OkxCredentialManager(ctx, {
+      getFilePath: () => this.store.getConfig().credentialsFilePath,
+    });
     this.mirror = new OkxStateMirror();
     this.restSync = new OkxRestSynchronizer(this.credentials, this.mirror, {
       fetchImpl: options.fetchImpl,
@@ -252,6 +254,9 @@ export class AutopilotRuntime {
     const cfg = this.store.getConfig();
     const prevEnv = this.mirror.getSnapshot().environment;
     this.heartbeat.reschedule();
+    const creds = await this.credentials.resolve();
+    this.mirror.setCredentialsConfigured(creds !== null);
+
     if (prevEnv !== cfg.environment && this.autoConnectWs) {
       await this.ws.restart(cfg.environment, this.collectAllInstruments());
     } else {
